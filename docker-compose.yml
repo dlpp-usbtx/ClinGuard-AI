@@ -1,0 +1,129 @@
+# ClinGuard AI — on-premise / offline stack (PostgreSQL 16 + FastAPI backend).
+#
+#   docker compose up -d --build
+#
+# Services:
+#   postgres  PostgreSQL 16 with two logical schemas:
+#               knowledge — static medical knowledge (runtime role: SELECT only)
+#               audit     — append-only audit log (runtime role: INSERT + SELECT)
+#   seed      One-shot idempotent seeding of the 10 drugs, 23 brands, 15 DDIs,
+#             19 cross-allergies and 29 MoH medical record templates.
+#   backend   FastAPI on 127.0.0.1:8000 (MedGemma via llama.cpp by default;
+#             public/cloud endpoints are refused).
+#
+# Everything binds to loopback only: patient data never leaves the machine/LAN.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clinguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clinguard}
+      POSTGRES_USER: ${POSTGRES_USER:-clinguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clinguard}
+      # Deterministic collation for Vietnamese text ordering / indexes.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - clinguard_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-clinguard} -d $${POSTGRES_DB:-clinguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - clinguard-net
+
+  seed:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: clinguard-seed
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-clinguard}:${POSTGRES_PASSWORD:-clinguard}@postgres:5432/${POSTGRES_DB:-clinguard}
+    command: ["python", "data/seed_drugs.py"]
+    restart: "no"
+    networks:
+      - clinguard-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: clinguard-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-clinguard}:${POSTGRES_PASSWORD:-clinguard}@postgres:5432/${POSTGRES_DB:-clinguard}
+      # "local" = MedGemma-4B GGUF served by llama.cpp; "mock" = demo extractor
+      LLM_MODE: ${LLM_MODE:-local}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llama-cpu:8080/v1}
+      LLM_MODEL: ${LLM_MODEL:-medgemma-4b-it}
+      ASR_MODE: ${ASR_MODE:-local}
+      PHOWHISPER_MODEL_DIR: ${PHOWHISPER_MODEL_DIR:-/models/phowhisper}
+      ASR_DEVICE: ${ASR_DEVICE:-cpu}
+      ASR_COMPUTE_TYPE: ${ASR_COMPUTE_TYPE:-int8}
+      ASR_LANGUAGE: ${ASR_LANGUAGE:-vi}
+      ALLOW_SEED_FALLBACK: "false"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ${PHOWHISPER_MODELS_DIR:-./models/phowhisper}:/models/phowhisper:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - clinguard-net
+
+  llama-cpu:
+    profiles: ["llm-cpu"]
+    image: ${LLAMA_CPP_CPU_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}
+    restart: "no"
+    command: >
+      --model /models/${MEDGEMMA_GGUF:-medgemma-4b-it-Q4_K_M.gguf}
+      --alias medgemma-4b-it
+      --host 0.0.0.0
+      --port 8080
+      --n-gpu-layers 0
+    volumes:
+      - ${LLAMA_CPP_MODELS_DIR:-./models}:/models:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - clinguard-net
+
+  llama-gpu:
+    profiles: ["llm-gpu"]
+    image: ${LLAMA_CPP_CUDA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda}
+    restart: "no"
+    gpus: all
+    command: >
+      --model /models/${MEDGEMMA_GGUF:-medgemma-4b-it-Q4_K_M.gguf}
+      --alias medgemma-4b-it
+      --host 0.0.0.0
+      --port 8080
+      --n-gpu-layers 999
+    volumes:
+      - ${LLAMA_CPP_MODELS_DIR:-./models}:/models:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - clinguard-net
+
+volumes:
+  clinguard_pgdata:
+    name: clinguard_pgdata
+
+networks:
+  clinguard-net:
+    driver: bridge

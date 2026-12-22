@@ -1,0 +1,18 @@
+{
+  "dialogue_id": "noi_khoa_di_ung_penicillin",
+  "description": "Bệnh nhân nam 60 tuổi, dị ứng penicillin, đang dùng warfarin, suy thận (creatinin 2,5 mg/dL), ho đờm xanh.",
+  "suggested_template_id": "BA_01_NOI_KHOA",
+  "utterances": [
+    {"utterance_id": "utt_01", "speaker": "BS", "start_time": 0.0, "end_time": 3.0, "text": "Chào bác, bác đến khám vì lý do gì ạ?"},
+    {"utterance_id": "utt_02", "speaker": "BN", "start_time": 3.3, "end_time": 7.0, "text": "Tôi bị ho đờm xanh ba ngày nay."},
+    {"utterance_id": "utt_03", "speaker": "BS", "start_time": 7.3, "end_time": 9.5, "text": "Bác có tiền sử dị ứng thuốc gì không?"},
+    {"utterance_id": "utt_04", "speaker": "BN", "start_time": 9.8, "end_time": 14.0, "text": "Tôi bị dị ứng penicillin, trước đây uống amoxicillin bị nổi mề đay."},
+    {"utterance_id": "utt_05", "speaker": "BS", "start_time": 14.3, "end_time": 19.5, "text": "Bác năm nay 60 tuổi, nam, nặng 60 kg, creatinin máu 2,5 mg/dL."},
+    {"utterance_id": "utt_06", "speaker": "BS", "start_time": 19.8, "end_time": 22.0, "text": "Bác đang dùng thuốc gì?"},
+    {"utterance_id": "utt_07", "speaker": "BN", "start_time": 22.3, "end_time": 25.5, "text": "Tôi đang uống Warfarin 5mg mỗi ngày."},
+    {"utterance_id": "utt_08", "speaker": "BS", "start_time": 25.8, "end_time": 29.5, "text": "Khám phổi nghe có ran ẩm đáy phổi phải."},
+    {"utterance_id": "utt_09", "speaker": "BN", "start_time": 29.8, "end_time": 32.5, "text": "Tôi bị sốt nhẹ về chiều."},
+    {"utterance_id": "utt_10", "speaker": "BS", "start_time": 32.8, "end_time": 36.0, "text": "Chẩn đoán sơ bộ là viêm phổi cộng đồng."},
+    {"utterance_id": "utt_11", "speaker": "BN", "start_time": 36.3, "end_time": 39.0, "text": "Tôi vẫn ăn ngủ bình thường."}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "dialogue_id": "nhi_khoa_sot_ho",
+  "description": "Bé 6 tuổi nặng 20 kg sốt cao 2 ngày, ho có đờm, nghi viêm phổi cộng đồng.",
+  "suggested_template_id": "BA_02_NHI_KHOA",
+  "utterances": [
+    {"utterance_id": "utt_01", "speaker": "BS", "start_time": 0.0, "end_time": 3.5, "text": "Bé nhà mình năm nay mấy tuổi, nặng bao nhiêu cân?"},
+    {"utterance_id": "utt_02", "speaker": "BN", "start_time": 3.8, "end_time": 7.0, "text": "Cháu năm nay 6 tuổi, nặng 20 kg."},
+    {"utterance_id": "utt_03", "speaker": "BS", "start_time": 7.3, "end_time": 9.5, "text": "Hôm nay bé đến khám vì lý do gì?"},
+    {"utterance_id": "utt_04", "speaker": "BN", "start_time": 9.8, "end_time": 14.0, "text": "Cháu bị sốt cao 39 độ hai ngày nay và ho có đờm."},
+    {"utterance_id": "utt_05", "speaker": "BS", "start_time": 14.3, "end_time": 16.5, "text": "Bé đã tiêm chủng đầy đủ chưa?"},
+    {"utterance_id": "utt_06", "speaker": "BN", "start_time": 16.8, "end_time": 19.5, "text": "Cháu đã tiêm chủng đầy đủ theo lịch."},
+    {"utterance_id": "utt_07", "speaker": "BS", "start_time": 19.8, "end_time": 22.0, "text": "Bé có bị dị ứng thuốc gì không?"},
+    {"utterance_id": "utt_08", "speaker": "BN", "start_time": 22.2, "end_time": 24.5, "text": "Không, cháu không bị dị ứng gì."},
+    {"utterance_id": "utt_09", "speaker": "BS", "start_time": 24.8, "end_time": 27.5, "text": "Bé ăn uống và ngủ nghỉ thế nào?"},
+    {"utterance_id": "utt_10", "speaker": "BN", "start_time": 27.8, "end_time": 31.0, "text": "Cháu vẫn ăn được nhưng ngủ kém vì sốt."},
+    {"utterance_id": "utt_11", "speaker": "BS", "start_time": 31.3, "end_time": 35.0, "text": "Khám phổi thấy có tiếng ran ẩm hai đáy phổi."},
+    {"utterance_id": "utt_12", "speaker": "BS", "start_time": 35.3, "end_time": 38.5, "text": "Chẩn đoán sơ bộ là viêm phổi cộng đồng."},
+    {"utterance_id": "utt_13", "speaker": "BS", "start_time": 38.8, "end_time": 42.5, "text": "Bé sinh đủ tháng, cân nặng lúc sinh 3,2 kg."}
+  ]
+}

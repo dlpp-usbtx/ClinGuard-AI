@@ -1,0 +1,11 @@
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29
+pydantic>=2.6,<3.0
+sqlalchemy>=2.0,<3.0
+psycopg2-binary>=2.9
+httpx>=0.27
+python-multipart>=0.0.9
+# Local ASR (CPU, int8). Model weights are cached on disk for offline use.
+faster-whisper>=1.0
+# Dev / tests
+pytest>=8.0

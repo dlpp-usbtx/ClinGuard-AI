@@ -1,0 +1,23 @@
+{
+  "dialogue_id": "noi_khoa_dau_da_day",
+  "description": "Bệnh nhân nam 52 tuổi đau đầu 3 ngày, tiền sử tăng huyết áp, đang dùng Amlodipine.",
+  "suggested_template_id": "BA_01_NOI_KHOA",
+  "utterances": [
+    {"utterance_id": "utt_01", "speaker": "BS", "start_time": 0.0, "end_time": 4.0, "text": "Chào bác, hôm nay bác đến khám vì lý do gì ạ?"},
+    {"utterance_id": "utt_02", "speaker": "BN", "start_time": 4.2, "end_time": 8.5, "text": "Tôi bị đau đầu dữ dội ba ngày nay kèm chóng mặt."},
+    {"utterance_id": "utt_03", "speaker": "BS", "start_time": 9.0, "end_time": 12.0, "text": "Bác năm nay bao nhiêu tuổi, giới tính gì?"},
+    {"utterance_id": "utt_04", "speaker": "BN", "start_time": 12.2, "end_time": 15.0, "text": "Tôi năm nay 52 tuổi, là nam giới."},
+    {"utterance_id": "utt_05", "speaker": "BS", "start_time": 15.3, "end_time": 18.5, "text": "Bác nặng khoảng bao nhiêu kg? Có bệnh nền gì không?"},
+    {"utterance_id": "utt_06", "speaker": "BN", "start_time": 18.8, "end_time": 23.0, "text": "Tôi nặng 68 kg, có tiền sử tăng huyết áp đã 5 năm."},
+    {"utterance_id": "utt_07", "speaker": "BS", "start_time": 23.3, "end_time": 25.5, "text": "Bác có đang dùng thuốc gì không?"},
+    {"utterance_id": "utt_08", "speaker": "BN", "start_time": 25.8, "end_time": 29.5, "text": "Tôi đang uống Amlodipine 5mg mỗi ngày một lần."},
+    {"utterance_id": "utt_09", "speaker": "BS", "start_time": 29.8, "end_time": 32.0, "text": "Bác có dị ứng với thuốc nào không?"},
+    {"utterance_id": "utt_10", "speaker": "BN", "start_time": 32.2, "end_time": 34.5, "text": "Không, tôi không dị ứng thuốc gì."},
+    {"utterance_id": "utt_11", "speaker": "BS", "start_time": 34.8, "end_time": 38.5, "text": "Đau đầu của bác bắt đầu từ từ hay đột ngột, có buồn nôn không?"},
+    {"utterance_id": "utt_12", "speaker": "BN", "start_time": 38.8, "end_time": 43.5, "text": "Đau đầu âm ỉ tăng dần từ ba ngày trước, có buồn nôn nhưng không nôn."},
+    {"utterance_id": "utt_13", "speaker": "BS", "start_time": 44.0, "end_time": 48.0, "text": "Đo huyết áp của bác được 150/90 mmHg, mạch 82 lần/phút."},
+    {"utterance_id": "utt_14", "speaker": "BN", "start_time": 48.3, "end_time": 51.0, "text": "Sáng nay tôi thấy hơi mệt và hoa mắt."},
+    {"utterance_id": "utt_15", "speaker": "BS", "start_time": 51.3, "end_time": 55.5, "text": "Khám tim phổi bình thường, không có tiếng thổi bất thường."},
+    {"utterance_id": "utt_16", "speaker": "BN", "start_time": 55.8, "end_time": 60.0, "text": "Tôi vẫn ăn ngủ bình thường, đại tiểu tiện bình thường."}
+  ]
+}
