@@ -117,11 +117,7 @@ function loadDoctorId() {
 
 function loadSessionId() {
   try {
-    const existing = sessionStorage.getItem("clinguard.sessionId");
-    if (existing) return existing;
-    const created = uid("ses");
-    sessionStorage.setItem("clinguard.sessionId", created);
-    return created;
+    return sessionStorage.getItem("clinguard.sessionId") || uid("ses");
   } catch {
     return uid("ses");
   }
@@ -239,17 +235,18 @@ export default function App() {
 
   // --- Clinician identity ----------------------------------------------------
   const [doctorId, setDoctorId] = useState(loadDoctorId);
-  const [sessionId] = useState(loadSessionId);
+  const [sessionId, setSessionId] = useState(loadSessionId);
 
   const audioUrlRef = useRef(null);
 
   useEffect(() => {
+    if (!authenticated) return;
     try {
       localStorage.setItem("clinguard.doctorId", doctorId);
     } catch {
       /* ignore */
     }
-  }, [doctorId]);
+  }, [authenticated, doctorId]);
 
   // Revoke the last object URL when the app unmounts.
   useEffect(
@@ -687,14 +684,57 @@ export default function App() {
     event?.preventDefault();
     setLoginError(null);
     try {
-      await demoLogin({ doctor_id: loginDoctorId });
-      setDoctorId(loginDoctorId);
-      sessionStorage.setItem("clinguard.demoAuth", "1");
+      const normalizedDoctorId = (loginDoctorId || "BS_001").trim() || "BS_001";
+      await demoLogin({ doctor_id: normalizedDoctorId });
+      const nextSessionId = uid("ses");
+      setDoctorId(normalizedDoctorId);
+      setSessionId(nextSessionId);
+      try {
+        sessionStorage.setItem("clinguard.demoAuth", "1");
+        sessionStorage.setItem("clinguard.sessionId", nextSessionId);
+        localStorage.setItem("clinguard.doctorId", normalizedDoctorId);
+      } catch {
+        /* ignore */
+      }
       setAuthenticated(true);
     } catch (error) {
       setLoginError(extractErrorMessage(error));
     }
-  }, [loginDoctorId, setDoctorId]);
+  }, [loginDoctorId]);
+
+  const handleLogout = useCallback(() => {
+    try {
+      sessionStorage.removeItem("clinguard.demoAuth");
+      sessionStorage.removeItem("clinguard.sessionId");
+      localStorage.removeItem("clinguard.doctorId");
+    } catch {
+      /* ignore */
+    }
+    resetForNewPatient();
+    setSessionPatient(null);
+    setSelectedPatient(null);
+    setSessionStep(1);
+    setUtterances([]);
+    replaceAudioUrl(null);
+    setTranscribeError(null);
+    setDetail(null);
+    setCreatingPatient(false);
+    setWorkspaceError(null);
+    setPatients([]);
+    setRecords([]);
+    setPrescriptions([]);
+    setAuditEntries([]);
+    setQueue([]);
+    setGuidelines([]);
+    setGuidelineQuery("");
+    setSeverityFilter("ALL");
+    setRoute("dashboard");
+    setLoginError(null);
+    setLoginDoctorId("BS_001");
+    setDoctorId("BS_001");
+    setSessionId(uid("ses"));
+    setAuthenticated(false);
+  }, [resetForNewPatient, replaceAudioUrl]);
 
   const handleOpenPatient = useCallback(async (patientId) => {
     try {
@@ -1075,6 +1115,10 @@ export default function App() {
         <div className="figma-doctor">
           <details><summary><span className="doctor-caption"><span className="patient-avatar">BS</span><span><strong>Bác sĩ</strong><small>{doctorId}</small></span></span><WorkspaceIcon name="settings"/></summary>
             <label>Mã bác sĩ<input aria-label="Mã bác sĩ" value={doctorId} onChange={(event) => setDoctorId(event.target.value)} /></label></details>
+          <button type="button" className="figma-logout-btn" onClick={handleLogout}>
+            <WorkspaceIcon name="logout" size={17}/>
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </aside>
       <main className="figma-main">
