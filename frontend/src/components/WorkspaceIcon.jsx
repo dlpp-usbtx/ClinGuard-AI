@@ -10,6 +10,7 @@ const paths = {
   plus: <path d="M12 5v14M5 12h14"/>,
   activity: <path d="M2 12h5l3-8 4 16 3-8h5"/>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M10 3h4l1 3 3-1 3 3-1 3 2 2-2 4-3-1-2 4h-4l-1-3-3 1-3-3 1-3-2-2 2-4 3 1z"/></>,
+  logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>,
 };
 
 export default function WorkspaceIcon({ name, size = 19 }) {
