@@ -82,6 +82,31 @@ function clinicalContext(record, patient) {
   return { demographics, allergies, current_meds: record?.current_meds || [] };
 }
 
+function createEmptyRecord(template, patient) {
+  const demographics = patientDemographics(patient);
+  const specialtyFields = {};
+  for (const field of template?.add_on_fields || []) {
+    specialtyFields[field.key] = null;
+  }
+  const allergies = (patient?.allergies || [])
+    .map((entry) => (typeof entry === "string" ? entry.trim() : String(entry?.value || "").trim()))
+    .filter(Boolean)
+    .map((value) => ({ value, quote: "", utterance_id: "", verified: false }));
+  return {
+    template_id: template?.template_id || "BA_01_NOI_KHOA",
+    template_name: template?.name || "Bệnh án Nội khoa",
+    demographics,
+    chief_complaint: null,
+    history_of_present_illness: null,
+    past_medical_history: [],
+    allergies,
+    current_meds: [],
+    clinical_examination: [],
+    suggested_icd10: [],
+    specialty_fields: specialtyFields,
+  };
+}
+
 function loadDoctorId() {
   try {
     return localStorage.getItem("clinguard.doctorId") || "BS_001";
@@ -127,6 +152,10 @@ export default function App() {
   const [printDocument, setPrintDocument] = useState(null);
   const [severityFilter, setSeverityFilter] = useState("ALL");
   const [savedRecordId, setSavedRecordId] = useState(null);
+  const [savedPrescriptionId, setSavedPrescriptionId] = useState(null);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [savingPrescription, setSavingPrescription] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState(null);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -290,6 +319,9 @@ export default function App() {
     extractSeq.current += 1;
     extractWork.current.pending = null;
     setSavedRecordId(null);
+    setSavedPrescriptionId(null);
+    setSessionNotice(null);
+    setPrintDocument(null);
     setRecord(null);
     setExtractError(null);
     setOrders([]);
@@ -506,25 +538,49 @@ export default function App() {
 
   const handlePrintClick = useCallback(() => {
     if (checking || !checkResult || payloadOrders.length === 0) return;
-    if (!sessionPatient || !record) {
-      setWorkspaceError("Chọn bệnh nhân và xác minh bệnh án trước khi in.");
+    if (!sessionPatient) {
+      setSessionNotice({
+        type: "warning",
+        text: "Vui lòng chọn hoặc tạo bệnh nhân trước khi in đơn thuốc.",
+      });
+      document.querySelector(".patient-context")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     const unhandled = checkResult.alerts.filter((alert) => !handled[alert.alert_id]);
     if (unhandled.length > 0) {
+      setSessionNotice({
+        type: "warning",
+        text: `Còn ${unhandled.length} cảnh báo chưa xử lý — vui lòng rà soát trước khi in đơn thuốc.`,
+      });
       document.getElementById("prescription-alerts")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    setPrintDocument({ patient: sessionPatient, record: { ...record, id: savedRecordId }, orders: payloadOrders, doctor: doctorId });
-  }, [checking, checkResult, payloadOrders, handled, sessionPatient, record, savedRecordId, doctorId]);
-
-  useEffect(() => {
-    if (!printDocument) return;
-    const finish = () => setPrintDocument(null);
-    window.addEventListener("afterprint", finish);
-    const timer = setTimeout(() => window.print(), 100);
-    return () => { clearTimeout(timer); window.removeEventListener("afterprint", finish); };
-  }, [printDocument]);
+    setSessionNotice(null);
+    setPrintDocument({
+      printSeq: Date.now(),
+      patient: sessionPatient,
+      record: record ? { ...record, id: savedRecordId } : null,
+      clinical,
+      checkResult,
+      handled,
+      orders: payloadOrders,
+      prescriptionId: savedPrescriptionId,
+      doctor: doctorId,
+      sessionId,
+    });
+  }, [
+    checking,
+    checkResult,
+    payloadOrders,
+    handled,
+    sessionPatient,
+    record,
+    savedRecordId,
+    savedPrescriptionId,
+    clinical,
+    doctorId,
+    sessionId,
+  ]);
 
   const openRow = (type, item) => ({
     className: "clickable-row", tabIndex: 0,
@@ -537,40 +593,95 @@ export default function App() {
   });
 
   const handleSaveRecord = useCallback(async () => {
-    if (!record || !selectedTemplateId || !sessionPatient) return;
+    const templateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
+    if (!sessionPatient) {
+      setSessionNotice({
+        type: "warning",
+        text: "Vui lòng chọn hoặc tạo bệnh nhân trước khi lưu bệnh án.",
+      });
+      return;
+    }
+    if (!record || !templateId) {
+      setSessionNotice({
+        type: "warning",
+        text: "Chưa có dữ liệu bệnh án. Hãy trích xuất từ hội thoại ở Bước 1 hoặc bấm 'Tạo bệnh án nhập tay'.",
+      });
+      return;
+    }
+    if (savingRecord) return;
+    setSavingRecord(true);
+    setSessionNotice(null);
     try {
       const id = uid("rec");
       await createRecord({
         id,
-        patient_id: sessionPatient?.id || "BN-DEMO",
-        template_id: selectedTemplateId,
+        patient_id: sessionPatient.id,
+        template_id: templateId,
         status: "Nháp",
         data: record,
       });
       setSavedRecordId(id);
       setWorkspaceError(null);
-      setRoute("records");
+      setSessionNotice({
+        type: "success",
+        text: `Đã lưu bệnh án ${id} cho bệnh nhân ${sessionPatient.name}.`,
+        actionLabel: "Xem mục Bệnh án",
+        actionRoute: "records",
+      });
+      listRecords().then((list) => setRecords(list || [])).catch(() => {});
     } catch (error) {
-      setWorkspaceError(extractErrorMessage(error));
+      const message = extractErrorMessage(error);
+      setWorkspaceError(message);
+      setSessionNotice({ type: "error", text: `Lưu bệnh án thất bại: ${message}` });
+    } finally {
+      setSavingRecord(false);
     }
-  }, [record, selectedTemplateId, sessionPatient]);
+  }, [record, selectedTemplateId, templates, sessionPatient, savingRecord]);
 
   const handleSavePrescription = useCallback(async () => {
-    if (!payloadOrders.length || !sessionPatient) return;
+    if (!sessionPatient) {
+      setSessionNotice({
+        type: "warning",
+        text: "Vui lòng chọn hoặc tạo bệnh nhân trước khi lưu đơn thuốc.",
+      });
+      return;
+    }
+    if (!payloadOrders.length) {
+      setSessionNotice({
+        type: "warning",
+        text: "Vui lòng nhập ít nhất 1 thuốc hợp lệ (tên thuốc và tổng liều mg/ngày > 0) trước khi lưu đơn.",
+      });
+      return;
+    }
+    if (savingPrescription) return;
+    setSavingPrescription(true);
+    setSessionNotice(null);
     try {
+      const id = uid("rx");
       await createPrescription({
-        id: uid("rx"),
-        patient_id: sessionPatient?.id || "BN-DEMO",
+        id,
+        patient_id: sessionPatient.id,
         record_id: savedRecordId,
         status: "Chờ rà soát",
-        data: { orders: payloadOrders, safety: checkResult },
+        data: { orders: payloadOrders, safety: checkResult, overrides: handled },
       });
+      setSavedPrescriptionId(id);
       setWorkspaceError(null);
-      setRoute("prescriptions");
+      setSessionNotice({
+        type: "success",
+        text: `Đã lưu đơn thuốc ${id} cho bệnh nhân ${sessionPatient.name}.`,
+        actionLabel: "Xem mục Đơn thuốc",
+        actionRoute: "prescriptions",
+      });
+      listPrescriptions().then((list) => setPrescriptions(list || [])).catch(() => {});
     } catch (error) {
-      setWorkspaceError(extractErrorMessage(error));
+      const message = extractErrorMessage(error);
+      setWorkspaceError(message);
+      setSessionNotice({ type: "error", text: `Lưu đơn thuốc thất bại: ${message}` });
+    } finally {
+      setSavingPrescription(false);
     }
-  }, [payloadOrders, checkResult, sessionPatient, savedRecordId]);
+  }, [payloadOrders, checkResult, handled, sessionPatient, savedRecordId, savingPrescription]);
 
   const handleDemoLogin = useCallback(async (event) => {
     event?.preventDefault();
@@ -595,6 +706,24 @@ export default function App() {
       setDetail({ type: "patient", item: patient });
     } catch (error) {
       setWorkspaceError(extractErrorMessage(error));
+    }
+  }, []);
+
+  const attachSessionPatient = useCallback(async (patientId) => {
+    if (!patientId) return;
+    try {
+      const patient = await getPatient(patientId);
+      setSessionPatient(patient);
+      setWorkspaceError(null);
+      setSessionNotice({
+        type: "success",
+        text: `Đã gắn bệnh nhân ${patient.name} (${patient.id}) vào phiên khám hiện tại.`,
+      });
+      listPatients().then((list) => setPatients(list || [])).catch(() => {});
+    } catch (error) {
+      const message = extractErrorMessage(error);
+      setWorkspaceError(message);
+      setSessionNotice({ type: "error", text: message });
     }
   }, []);
 
@@ -685,6 +814,29 @@ export default function App() {
   ];
 
   const steps = ["Ghi nhận hội thoại", "Xác minh bệnh án", "Kê đơn & rà soát"];
+  const activeTemplateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
+  const canSaveRecord = Boolean(record && activeTemplateId && sessionPatient && !savingRecord);
+  const canSavePrescription = Boolean(payloadOrders.length > 0 && sessionPatient && !savingPrescription);
+
+  const quickPatientPicker = (
+    <div className="quick-patient-controls">
+      <select
+        className="select"
+        aria-label="Chọn nhanh bệnh nhân"
+        value=""
+        onChange={(event) => attachSessionPatient(event.target.value)}
+      >
+        <option value="" disabled>Chọn bệnh nhân…</option>
+        {patients.map((patient) => (
+          <option key={patient.id} value={patient.id}>{patient.name} · {patient.id}</option>
+        ))}
+      </select>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingPatient(true)}>
+        + Bệnh nhân mới
+      </button>
+    </div>
+  );
+
   const sessionView = (
     <section className="workspace-session">
       <div className="patient-context">
@@ -693,10 +845,37 @@ export default function App() {
           <div><strong>{sessionPatient?.name || "Phiên khám mới"}</strong><p>{sessionPatient?.id || "Chưa chọn bệnh nhân"}{sessionPatient?.sex ? ` · ${sessionPatient.sex}` : ""}</p></div>
         </div>
         {sessionPatient?.allergies?.length > 0 && <span className="workspace-badge danger">Dị ứng · {sessionPatient.allergies.join(", ")}</span>}
-        {!sessionPatient && <div className="workspace-header-actions"><select className="select" aria-label="Chọn bệnh nhân" value="" onChange={(event) => startPatientSession(event.target.value)}>
+        {!sessionPatient && <div className="workspace-header-actions"><select className="select" aria-label="Chọn bệnh nhân" value="" onChange={(event) => attachSessionPatient(event.target.value)}>
           <option value="" disabled>Chọn bệnh nhân</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name} · {patient.id}</option>)}
         </select><button type="button" className="figma-primary" onClick={() => setCreatingPatient(true)}><WorkspaceIcon name="plus"/> Bệnh nhân mới</button></div>}
       </div>
+      {sessionNotice && (
+        <div
+          className={`session-notice session-notice-${sessionNotice.type}`}
+          role={sessionNotice.type === "error" ? "alert" : "status"}
+        >
+          <span>{sessionNotice.text}</span>
+          <div className="session-notice-actions">
+            {sessionNotice.actionRoute && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setRoute(sessionNotice.actionRoute)}
+              >
+                {sessionNotice.actionLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              className="session-notice-close"
+              aria-label="Đóng thông báo"
+              onClick={() => setSessionNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       <div className="workspace-steps" aria-label="Các bước phiên khám">
         {steps.map((label, index) => <button type="button" key={label} aria-current={sessionStep === index + 1 ? "step" : undefined}
           className={sessionStep === index + 1 ? "current" : sessionStep > index + 1 ? "completed" : ""}
@@ -714,13 +893,72 @@ export default function App() {
         <MedicalRecordForm record={record} template={selectedTemplate} extracting={extracting} extractError={extractError}
           hasUtterances={utterances.length > 0} onRetry={handleRetryExtract} onChange={setRecord}
           onFocusUtterance={(id) => { handleSelectUtterance(id); setSessionStep(1); }} activeUtteranceId={activeUtteranceId} />
-        <div className="action-row"><button className="btn btn-secondary" type="button" onClick={handleSaveRecord} disabled={!record || !sessionPatient}>Lưu bệnh án</button></div>
+        <div className="action-row session-action-bar">
+          <button
+            className="figma-primary"
+            type="button"
+            onClick={handleSaveRecord}
+            disabled={!canSaveRecord}
+          >
+            {savingRecord ? "Đang lưu bệnh án…" : "Lưu bệnh án"}
+          </button>
+          {!sessionPatient ? (
+            <div className="action-hint action-hint-warn" role="status">
+              <span>⚠ Cần chọn bệnh nhân trước khi lưu bệnh án:</span>
+              {quickPatientPicker}
+            </div>
+          ) : !record ? (
+            <div className="action-hint" role="status">
+              <span>
+                {extracting
+                  ? "Đang trích xuất bệnh án từ hội thoại…"
+                  : "Chưa có nội dung bệnh án — trích xuất từ Bước 1 hoặc"}
+              </span>
+              {!extracting && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setRecord(createEmptyRecord(selectedTemplate || templates[0], sessionPatient))}
+                >
+                  Tạo bệnh án nhập tay
+                </button>
+              )}
+            </div>
+          ) : savedRecordId ? (
+            <span className="action-saved-badge" role="status">✓ Đã lưu: {savedRecordId}</span>
+          ) : null}
+        </div>
       </div>
       <div className="workspace-step-content" hidden={sessionStep !== 3}>
         <PrescriptionForm orders={orders} onOrdersChange={setOrders} record={{ ...record, ...clinical }} checkResult={checkResult}
           checking={checking} checkError={checkError} handled={handled} onOpenAlert={handleOpenAlert}
-          onPrintClick={handlePrintClick} doctorId={doctorId} sessionId={sessionId} />
-        <div className="action-row"><button className="btn btn-secondary" type="button" onClick={handleSavePrescription} disabled={!payloadOrders.length || !sessionPatient}>Lưu đơn thuốc</button></div>
+          onPrintClick={handlePrintClick} hasPatient={Boolean(sessionPatient)} />
+        <div className="action-row session-action-bar">
+          <button
+            className="figma-primary"
+            type="button"
+            onClick={handleSavePrescription}
+            disabled={!canSavePrescription}
+          >
+            {savingPrescription ? "Đang lưu đơn thuốc…" : "Lưu đơn thuốc"}
+          </button>
+          {!sessionPatient ? (
+            <div className="action-hint action-hint-warn" role="status">
+              <span>⚠ Cần chọn bệnh nhân trước khi lưu và in đơn thuốc:</span>
+              {quickPatientPicker}
+            </div>
+          ) : !payloadOrders.length ? (
+            <div className="action-hint" role="status">
+              <span>
+                {orders.length === 0
+                  ? "Chưa có thuốc trong đơn — bấm '＋ Thêm thuốc' ở trên để kê đơn."
+                  : "Nhập đầy đủ tên thuốc và tổng liều (mg/ngày > 0) cho ít nhất 1 dòng thuốc để lưu đơn."}
+              </span>
+            </div>
+          ) : savedPrescriptionId ? (
+            <span className="action-saved-badge" role="status">✓ Đã lưu: {savedPrescriptionId}</span>
+          ) : null}
+        </div>
       </div>
       <div className="workspace-step-footer">
         <button className="btn btn-secondary" type="button" onClick={() => sessionStep > 1 ? setSessionStep(sessionStep - 1) : setRoute("dashboard")}>{sessionStep > 1 ? "← Bước trước" : "← Tổng quan"}</button>
@@ -829,7 +1067,7 @@ export default function App() {
         </div>
         <nav>
           {nav.map(([key, label]) => (
-            <button type="button" key={key} className={route === key || (route === "patient-detail" && key === "patients") ? "active" : ""} onClick={() => { if (key === "session") setSessionStep(1); setRoute(key); }}>
+            <button type="button" key={key} className={route === key || (route === "patient-detail" && key === "patients") ? "active" : ""} onClick={() => setRoute(key)}>
               <WorkspaceIcon name={key} />{label}
             </button>
           ))}
@@ -867,10 +1105,10 @@ export default function App() {
         onClose={closeDetail} />
       {creatingPatient && <PatientCreate onClose={() => setCreatingPatient(false)} onCreated={(id) => {
         setCreatingPatient(false);
-        if (route === "session") startPatientSession(id);
+        if (route === "session") attachSessionPatient(id);
         else { listPatients().then(setPatients).catch((e) => setWorkspaceError(extractErrorMessage(e))); }
       }}/>}
-      <PrintPrescription document={printDocument}/>
+      <PrintPrescription document={printDocument} onClose={() => setPrintDocument(null)}/>
       {modal.open && checkResult && checkResult.alerts.length > 0 && (
         <AlertModal
           alerts={checkResult.alerts}
