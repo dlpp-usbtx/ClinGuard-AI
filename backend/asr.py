@@ -1,16 +1,17 @@
 """Local PhoWhisper speech-to-text via faster-whisper/CTranslate2.
 
-Nothing leaves the machine: audio is written to a temporary file, transcribed
-by the locally cached Whisper model, and deleted immediately afterwards.
+Audio stays on the machine: a temporary file is transcribed by the cached
+Whisper model and deleted afterwards. The optional role classifier sends
+transcript text to the configured, explicitly allowed LLM endpoint.
 
-Diarization is a lightweight pause-based heuristic (faster-whisper itself does
-not provide speaker diarization): the speaker alternates between ``BS`` (bác
-sĩ) and ``BN`` (bệnh nhân) whenever the silence between two segments reaches
-``ASR_PAUSE_THRESHOLD`` seconds (default 0.8 s), starting with the doctor.
+Silero VAD preserves real speech boundaries. Optional local speaker embeddings
+cluster identities before a conversation-level BS/BN classifier. Missing weights,
+dependencies or single-speaker evidence keep the legacy pause fallback.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -24,6 +25,8 @@ from schemas import Utterance
 class ASRError(RuntimeError):
     """Raised when local ASR cannot run (missing package, model, bad audio...)."""
 
+
+logger = logging.getLogger(__name__)
 
 _MODEL: Optional[Any] = None
 _MODEL_LOCK = threading.Lock()
@@ -120,9 +123,9 @@ def _transcribe_with_vad(
     """Split audio into speech turns using Silero VAD before running PhoWhisper.
 
     PhoWhisper checkpoints are fine-tuned without Whisper timestamp tokens and
-    often collapse an entire multi-turn recording into a single segment. Using
-    Silero VAD produces real speech boundaries so pause-based ``BS``/``BN``
-    diarization works reliably.
+    often collapse an entire multi-turn recording into a single segment.
+    Silero VAD retains real boundaries for the optional speaker encoder and
+    for the legacy pause fallback.
     """
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -185,6 +188,18 @@ def _transcribe_with_vad(
                     "text": text,
                 }
             )
+    if settings.asr_diarization_enabled and segments_out:
+        try:
+            from speaker_diarization import diarize_audio
+            identities = diarize_audio(audio, segments_out, _VAD_SAMPLE_RATE)
+            if identities is not None and len(identities) == len(segments_out):
+                for segment, identity in zip(segments_out, identities):
+                    segment["speaker"] = identity
+            else:
+                logger.info("Speaker evidence unavailable/single voice; using legacy VAD fallback")
+        except Exception as exc:
+            # Optional encoder must never make otherwise valid transcription fail.
+            logger.warning("Speaker encoder unavailable (%s); using legacy VAD fallback", type(exc).__name__)
     return segments_out
 
 
@@ -194,6 +209,8 @@ def transcribe_file(path: str) -> List[Utterance]:
     options: dict = {"beam_size": settings.asr_beam_size}
     if settings.asr_language:
         options["language"] = settings.asr_language
+    if settings.asr_initial_prompt:
+        options["initial_prompt"] = settings.asr_initial_prompt
     try:
         try:
             segment_list: Any = _transcribe_with_vad(
@@ -204,6 +221,10 @@ def transcribe_file(path: str) -> List[Utterance]:
             segment_list = list(segments)
     except Exception as exc:  # pragma: no cover - depends on local model runtime
         raise ASRError(f"Lỗi nhận dạng giọng nói cục bộ: {exc}") from exc
+    if segment_list and all(isinstance(s, dict) and s.get("speaker") in
+                            {"SPEAKER_00", "SPEAKER_01"} for s in segment_list):
+        from role_classifier import label_utterances
+        return label_utterances(segment_list)
     return diarize_segments(segment_list, settings.asr_pause_threshold)
 
 
@@ -230,7 +251,9 @@ def transcribe_wav_bytes(data: bytes) -> List[Utterance]:
     if mode != "local":
         raise ASRError(f"ASR_MODE không hợp lệ: '{mode}' (chỉ hỗ trợ 'local' hoặc 'mock').")
 
-    fd, tmp_path = tempfile.mkstemp(suffix=".wav", prefix="clinguard_asr_")
+    fd, tmp_path = tempfile.mkstemp(
+        suffix=".wav", prefix="clinguard_asr_", dir=Path(__file__).resolve().parents[1]
+    )
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)

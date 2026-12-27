@@ -26,10 +26,10 @@ export default function AudioPanel({
   onLoadSample,
   onTranscribeAudio,
   onStartLive,
-  onLiveChunk,
   onSpeakerChange,
 }) {
   const [recording, setRecording] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [micError, setMicError] = useState(null);
   const [playingId, setPlayingId] = useState(null);
@@ -43,16 +43,12 @@ export default function AudioPanel({
   const fileInputRef = useRef(null);
   const utteranceRefs = useRef(new Map());
   const mountedRef = useRef(true);
-  const segmentTimerRef = useRef(null);
-  const liveRef = useRef(null);
 
   // Cleanup on unmount: stop microphone tracks & timers.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (liveRef.current) liveRef.current.stopping = true;
-      clearTimeout(segmentTimerRef.current);
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -117,7 +113,7 @@ export default function AudioPanel({
 
   const startRecording = async () => {
     setMicError(null);
-    if (recording || transcribing) return;
+    if (recording || processing || transcribing) return;
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -137,42 +133,39 @@ export default function AudioPanel({
         return;
       }
       streamRef.current = stream;
-      const live = { stopping: false, index: 0, pending: Promise.resolve(), started: performance.now() };
-      liveRef.current = live;
-      const startSegment = () => {
-        const recorder = new MediaRecorder(stream);
-        const chunks = [];
-        const index = ++live.index;
-        const offset = (performance.now() - live.started) / 1000;
-        recorder.ondataavailable = (event) => {
-          if (event.data?.size) chunks.push(event.data);
-        };
-        recorder.onstop = () => {
-          clearTimeout(segmentTimerRef.current);
-          if (chunks.length) {
-            const raw = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-            live.pending = live.pending.then(async () => {
-              if (!mountedRef.current) return;
-              try { await onLiveChunk(await blobToWav16k(raw), index, offset); }
-              catch (error) { if (mountedRef.current) setMicError(`Không xử lý được đoạn âm thanh: ${error.message}`); }
-            });
-          }
-          if (!live.stopping && mountedRef.current) {
-            startSegment();
-          } else {
-            stopStream();
-            clearInterval(timerRef.current);
-            live.pending.finally(() => { if (mountedRef.current) setRecording(false); });
-          }
-        };
-        mediaRecorderRef.current = recorder;
-        recorder.start();
-        segmentTimerRef.current = setTimeout(() => {
-          if (recorder.state !== "inactive") recorder.stop();
-        }, 12000);
+      // Keep one continuous recording: restarting every 12 seconds splits words
+      // and resets speaker identity before the conversation-level role request.
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) chunksRef.current.push(event.data);
       };
-      onStartLive();
-      startSegment();
+      recorder.onstop = async () => {
+        stopStream();
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+        if (!mountedRef.current) return;
+        setRecording(false);
+        setProcessing(true);
+        const raw = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        chunksRef.current = [];
+        if (!raw.size) {
+          setMicError("Không thu được âm thanh. Vui lòng ghi âm lại.");
+          setProcessing(false);
+          return;
+        }
+        try {
+          const wav = await blobToWav16k(raw);
+          if (mountedRef.current) await onTranscribeAudio(wav, "recording.wav");
+        } catch (error) {
+          if (mountedRef.current) setMicError(`Không xử lý được âm thanh: ${error.message}`);
+        } finally {
+          if (mountedRef.current) setProcessing(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      onStartLive?.();
+      recorder.start(1000);
       setRecording(true);
       setElapsedMs(0);
       const startedAt = performance.now();
@@ -188,8 +181,6 @@ export default function AudioPanel({
   };
 
   const stopRecording = () => {
-    if (liveRef.current) liveRef.current.stopping = true;
-    clearTimeout(segmentTimerRef.current);
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       try {
@@ -252,7 +243,7 @@ export default function AudioPanel({
               type="button"
               className="btn btn-record"
               onClick={startRecording}
-              disabled={transcribing}
+              disabled={processing || transcribing}
             >
               <span className="rec-dot" aria-hidden="true" /> Ghi âm hội thoại
             </button>
@@ -266,7 +257,7 @@ export default function AudioPanel({
             type="button"
             className="btn btn-secondary"
             onClick={() => fileInputRef.current?.click()}
-            disabled={recording || transcribing}
+            disabled={recording || processing || transcribing}
           >
             Tải tệp .wav
           </button>
@@ -283,7 +274,7 @@ export default function AudioPanel({
               className="select select-sm"
               value=""
               onChange={handleSamplePick}
-              disabled={recording || transcribing}
+              disabled={recording || processing || transcribing}
               aria-label="Dùng hội thoại mẫu"
             >
               <option value="">Dùng hội thoại mẫu…</option>
@@ -298,10 +289,10 @@ export default function AudioPanel({
 
         {recording && (
           <div className="rec-hint" role="status">
-            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm và nhận dạng theo từng đoạn 12 giây.
+            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm. Hội thoại sẽ hiển thị sau khi dừng ghi âm.
           </div>
         )}
-        {transcribing && (
+        {(processing || transcribing) && (
           <div className="inline-status" role="status">
             <span className="spinner spinner-sm" /> Đang nhận dạng giọng nói cục bộ bằng
             faster-whisper… âm thanh không rời khỏi máy này.
@@ -344,7 +335,7 @@ export default function AudioPanel({
                 key={dialogue.id}
                 className="sample-card"
                 onClick={() => onLoadSample(dialogue)}
-                disabled={recording || transcribing}
+                disabled={recording || processing || transcribing}
               >
                 <span className="sample-title">{dialogue.title}</span>
                 <span className="sample-desc">{dialogue.description}</span>

@@ -99,3 +99,16 @@ class TestTranscribeModes:
         import os
 
         assert not os.path.exists(seen["path"])  # temp file removed
+
+
+def test_optional_general_vocabulary_prompt_reaches_asr(monkeypatch):
+    monkeypatch.setattr(asr, "settings", dataclasses.replace(asr.settings,
+        asr_initial_prompt="Penicillin, Warfarin, creatinin."))
+    monkeypatch.setattr(asr, "_load_model", lambda: object())
+    captured = {}
+    def transcribe_vad(model, path, options, threshold):
+        captured.update(options)
+        return []
+    monkeypatch.setattr(asr, "_transcribe_with_vad", transcribe_vad)
+    assert asr.transcribe_file("unused.wav") == []
+    assert captured["initial_prompt"] == "Penicillin, Warfarin, creatinin."

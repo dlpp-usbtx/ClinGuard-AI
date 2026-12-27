@@ -411,6 +411,12 @@ def _is_question_like(text: str) -> bool:
         return True
     if stripped.endswith("không") or stripped.endswith("không.") or "gì không" in stripped:
         return True
+    if re.search(r"^(?:cô|anh|chị|bác|ông|bà|cháu|em)\b.*\b(?:gì|nào)\b", stripped):
+        return True
+    # ASR commonly emits a period for clinical questions. Interrogative content
+    # must not become a medication/history statement just because '?' is absent.
+    if re.search(r"\b(?:thuốc|bệnh|triệu chứng)\s+(?:gì|nào)\b|\b(?:bao lâu|bao nhiêu|từ khi nào)\b", stripped):
+        return True
     return False
 
 
@@ -556,6 +562,7 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
     for field, fallback in (
         ("past_medical_history", _extract_past_history),
         ("current_meds", _extract_current_meds),
+        ("allergies", _extract_allergies),
     ):
         items = result.get(field)
         if not isinstance(items, list):
@@ -563,7 +570,10 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
         recovered = []
         for item in items:
             if not isinstance(item, str):
-                recovered.append(item)
+                source = next((u for u in utterances if isinstance(item, dict)
+                               and u.utterance_id == item.get("utterance_id")), None)
+                if source is None or not _is_question_like(source.text):
+                    recovered.append(item)
                 continue
             value = item.strip()
             if not value:
@@ -576,6 +586,19 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
                     break
         for entity in fallback(utterances):
             candidate = normalize_quote_text(entity.value)
+            if field == "allergies":
+                # Repair an LLM-edited quotation only from an explicit positive
+                # allergy statement whose term matches exactly. No fuzzy drug
+                # match, invented quote, or weakening of verify_quotes.
+                for item in recovered:
+                    if not isinstance(item, dict) or normalize_quote_text(item.get("value", "")) != candidate:
+                        continue
+                    source = next((u for u in utterances if u.utterance_id == item.get("utterance_id")), None)
+                    quote = normalize_quote_text(item.get("quote", ""))
+                    if source is None or not quote or quote not in normalize_quote_text(source.text):
+                        item["quote"] = entity.quote
+                        item["utterance_id"] = entity.utterance_id
+                        item["verified"] = False
             values = [
                 normalize_quote_text(item.get("value", "")) for item in recovered if isinstance(item, dict)
             ]

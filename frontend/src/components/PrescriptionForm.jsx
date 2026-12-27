@@ -62,7 +62,7 @@ export default function PrescriptionForm({
   const currentMeds = (record?.current_meds || []).filter((item) => (item.value || "").trim());
   const canPrintNow =
     Boolean(checkResult) && hasValidOrders && !checking && unhandled.length === 0;
-  const printDisabled = checking || !hasValidOrders || !checkResult;
+  const printDisabled = checking || !hasValidOrders || !checkResult || unhandled.length > 0;
 
   const updateRow = (id, patch) =>
     onOrdersChange(orders.map((row) => (row.id === id ? { ...row, ...patch } : row)));

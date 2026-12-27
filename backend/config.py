@@ -109,8 +109,20 @@ class Settings:
     asr_compute_type: str = field(default_factory=lambda: os.getenv("ASR_COMPUTE_TYPE", os.getenv("WHISPER_COMPUTE_TYPE", "int8")))
     asr_language: str = field(default_factory=lambda: os.getenv("ASR_LANGUAGE", os.getenv("WHISPER_LANGUAGE", "vi")))
     asr_beam_size: int = field(default_factory=lambda: _env_int("ASR_BEAM_SIZE", _env_int("WHISPER_BEAM_SIZE", 5)))
+    asr_initial_prompt: str = field(default_factory=lambda: os.getenv("ASR_INITIAL_PROMPT", "").strip())
     asr_pause_threshold: float = field(default_factory=lambda: _env_float("ASR_PAUSE_THRESHOLD", 0.8))
     max_audio_mb: int = field(default_factory=lambda: _env_int("MAX_AUDIO_MB", 100))
+
+    # --- Speaker embeddings and conversation-level role classification ------
+    asr_diarization_enabled: bool = field(default_factory=lambda: _env_bool("ASR_DIARIZATION_ENABLED", True))
+    asr_speaker_model_path: str = field(default_factory=lambda: os.getenv("ASR_SPEAKER_MODEL_PATH", "").strip())
+    asr_speaker_distance: float = field(default_factory=lambda: _env_float("ASR_SPEAKER_DISTANCE", 0.35))
+    role_llm_enabled: bool = field(default_factory=lambda: _env_bool("ROLE_LLM_ENABLED", True))
+    role_llm_base_url: str = field(default_factory=lambda: os.getenv("ROLE_LLM_BASE_URL", "").strip())
+    role_llm_model: str = field(default_factory=lambda: os.getenv("ROLE_LLM_MODEL", "").strip())
+    role_llm_api_key: str = field(default_factory=lambda: os.getenv("ROLE_LLM_API_KEY", "").strip())
+    role_llm_timeout_seconds: float = field(default_factory=lambda: _env_float("ROLE_LLM_TIMEOUT_SECONDS", 15.0))
+    role_llm_max_tokens: int = field(default_factory=lambda: _env_int("ROLE_LLM_MAX_TOKENS", 1024))
 
     # --- Audit trail --------------------------------------------------------
     min_critical_justification_len: int = field(

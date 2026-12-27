@@ -345,22 +345,8 @@ export default function App() {
     replaceAudioUrl(null);
     setUtterances([]);
     setTranscribeError(null);
-    setSourceLabel("Ghi âm từng đoạn");
+    setSourceLabel("Ghi âm hội thoại");
   }, [resetForNewPatient, replaceAudioUrl]);
-
-  const appendLiveChunk = useCallback(async (blob, index, offset) => {
-    const generation = liveGeneration.current;
-    try {
-      const list = await transcribeAudio(blob, `doan_${index}.wav`);
-      if (generation !== liveGeneration.current) return;
-      setUtterances((previous) => [...previous, ...(list || []).map((u) => ({
-        ...u, utterance_id: `live_${index}_${u.utterance_id}`,
-        start_time: u.start_time + offset, end_time: u.end_time + offset,
-      }))]);
-    } catch (error) {
-      if (generation === liveGeneration.current) setTranscribeError(extractErrorMessage(error));
-    }
-  }, []);
 
   const changeSpeaker = (id, speaker) => setUtterances((items) =>
     items.map((item) => item.utterance_id === id ? { ...item, speaker } : item));
@@ -707,7 +693,7 @@ export default function App() {
           transcribing={transcribing} transcribeError={transcribeError} sourceLabel={sourceLabel}
           activeUtteranceId={activeUtteranceId} onSelectUtterance={handleSelectUtterance}
           onLoadSample={handleLoadSample} onTranscribeAudio={handleTranscribeAudio}
-          onStartLive={beginLiveTranscript} onLiveChunk={appendLiveChunk} onSpeakerChange={changeSpeaker} />
+          onStartLive={beginLiveTranscript} onSpeakerChange={changeSpeaker} />
       </div>
       <div className="workspace-step-content" hidden={sessionStep !== 2}>
         <TemplateSelector templates={templates} value={selectedTemplateId || ""} onChange={handleTemplateChange} />

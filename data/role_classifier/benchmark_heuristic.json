@@ -1,0 +1,520 @@
+[
+  {
+    "metrics": {
+      "model": "heuristic",
+      "conversations": 36,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "json_valid_rate": 1.0,
+      "average_latency_ms": 0.023994442825723026,
+      "exact_mapping_accuracy": 1.0,
+      "request_errors": 0
+    },
+    "predictions": [
+      {
+        "id": "tim_mach_02_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.0594000011915341
+      },
+      {
+        "id": "than_kinh_01_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.03090000245720148
+      },
+      {
+        "id": "tam_than_giac_ngu_08_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.030800001695752144
+      },
+      {
+        "id": "san_phu_khoa_01_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02649999805726111
+      },
+      {
+        "id": "than_tiet_nieu_04_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.026900001103058457
+      },
+      {
+        "id": "co_xuong_khop_01_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.02649999805726111
+      },
+      {
+        "id": "tai_mui_hong_09_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.023499989765696228
+      },
+      {
+        "id": "san_phu_khoa_01_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.022299995180219412
+      },
+      {
+        "id": "noi_khoa_06_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.024900000425986946
+      },
+      {
+        "id": "than_tiet_nieu_07_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.022899999748915434
+      },
+      {
+        "id": "tim_mach_02_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.02340000355616212
+      },
+      {
+        "id": "noi_khoa_06_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021799991372972727
+      },
+      {
+        "id": "tai_mui_hong_09_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02130000211764127
+      },
+      {
+        "id": "san_phu_khoa_02_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.023199987481348217
+      },
+      {
+        "id": "ho_hap_05_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021899992134422064
+      },
+      {
+        "id": "tai_mui_hong_06_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.022899999748915434
+      },
+      {
+        "id": "tieu_hoa_02_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02169999061152339
+      },
+      {
+        "id": "san_phu_khoa_02_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.0202999945031479
+      },
+      {
+        "id": "than_tiet_nieu_04_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.032100011594593525
+      },
+      {
+        "id": "da_lieu_00_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02130000211764127
+      },
+      {
+        "id": "tai_mui_hong_06_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.019899991457350552
+      },
+      {
+        "id": "ho_hap_05_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.021499989088624716
+      },
+      {
+        "id": "than_kinh_00_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021899992134422064
+      },
+      {
+        "id": "ho_hap_00_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02300000051036477
+      },
+      {
+        "id": "noi_khoa_08_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.022099993657320738
+      },
+      {
+        "id": "da_lieu_00_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.020399995264597237
+      },
+      {
+        "id": "than_tiet_nieu_07_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.022100008209235966
+      },
+      {
+        "id": "mat_06_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021700005163438618
+      },
+      {
+        "id": "mat_06_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.01889999839477241
+      },
+      {
+        "id": "tieu_hoa_02_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.020699997548945248
+      },
+      {
+        "id": "noi_khoa_08_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021100000594742596
+      },
+      {
+        "id": "ho_hap_00_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.01959998917300254
+      },
+      {
+        "id": "than_kinh_01_swap",
+        "raw": "{\"SPEAKER_00\": \"BN\", \"SPEAKER_01\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.02160000440198928
+      },
+      {
+        "id": "than_kinh_00_swap",
+        "raw": "{\"SPEAKER_01\": \"BS\", \"SPEAKER_00\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_01": "BS",
+          "SPEAKER_00": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BN",
+          "SPEAKER_01": "BS"
+        },
+        "error": null,
+        "latency_ms": 0.020499996026046574
+      },
+      {
+        "id": "tam_than_giac_ngu_08_base",
+        "raw": "{\"SPEAKER_00\": \"BS\", \"SPEAKER_01\": \"BN\"}",
+        "prediction": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.021700005163438618
+      },
+      {
+        "id": "co_xuong_khop_01_base",
+        "raw": "{\"SPEAKER_01\": \"BN\", \"SPEAKER_00\": \"BS\"}",
+        "prediction": {
+          "SPEAKER_01": "BN",
+          "SPEAKER_00": "BS"
+        },
+        "expected": {
+          "SPEAKER_00": "BS",
+          "SPEAKER_01": "BN"
+        },
+        "error": null,
+        "latency_ms": 0.02260001201648265
+      }
+    ]
+  }
+]

@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi import Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -180,7 +181,7 @@ async def transcribe(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="Tệp không phải định dạng WAV hợp lệ (thiếu header RIFF/WAVE).")
 
     try:
-        return asr.transcribe_wav_bytes(content)
+        return await run_in_threadpool(asr.transcribe_wav_bytes, content)
     except asr.ASRError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

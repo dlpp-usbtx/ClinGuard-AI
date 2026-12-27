@@ -378,3 +378,11 @@ Luồng phiên khám:
 - Phiên bản llama.cpp phải hỗ trợ kiến trúc MedGemma và chat template.
 - Phiên bản CTranslate2/faster-whisper phải load được checkpoint PhoWhisper đã chuyển đổi.
 - Không coi login demo/chữ ký số UI là xác thực hoặc ký số thực tế.
+
+
+### Speaker diarization và role LLM (CPU local)
+
+Pipeline tùy chọn dùng WeSpeaker ONNX + clustering sau Silero VAD và một request
+LLM cho toàn hội thoại để trả vai BS/BN. Xem [cấu hình, dataset và benchmark](docs/role_pipeline.md)
+và [notebook QLoRA T4](colab_finetune_role_llm.ipynb). Thiếu encoder/trọng số sẽ
+fallback về VAD pause-based cũ; API và Frontend giữ nguyên schema.

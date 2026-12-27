@@ -1,0 +1,2 @@
+model,conversations,accuracy,macro_f1,json_valid_rate,average_latency_ms,exact_mapping_accuracy,request_errors
+heuristic,36,1.0,1.0,1.0,0.023994442825723026,1.0,0
