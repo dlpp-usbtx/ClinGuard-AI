@@ -140,6 +140,7 @@ QUY TẮC BẮT BUỘC:
 6. Không thêm khóa ngoài danh sách trên. Chỉ trả về DUY NHẤT một đối tượng JSON hợp lệ, không giải thích, không đánh dấu code fence.
 7. Đọc cả câu hỏi và câu trả lời kế tiếp. Tiền sử bệnh và thuốc đang dùng có thể được nêu trong cùng một lượt lời. Ghi riêng từng bệnh hoặc thuốc vào danh sách tương ứng, giữ liều và tần suất nếu được nói rõ. Phân biệt thuốc đang dùng với thuốc đã ngừng, thuốc dự kiến kê và thuốc của người nhà. Không biến câu hỏi hoặc phủ định thành thông tin dương tính.
 8. Ví dụ, câu "Tôi có tăng huyết áp 5 năm, đang uống Amlodipine 5mg mỗi sáng" có một phần tử trong past_medical_history và một phần tử trong current_meds. Mỗi phần tử có value, quote nguyên văn và utterance_id của chính câu đó.
+9. Đặc biệt, chief_complaint và history_of_present_illness KHÔNG ĐƯỢC là chuỗi đơn mà PHẢI là đối tượng {{"value": "...", "quote": "...", "utterance_id": "utt_XX"}} (hoặc null nếu không có). Ví dụ: với [utt_02] "Tôi bị đau bụng âm ỉ hai ngày nay", ghi "chief_complaint": {{"value": "Đau bụng âm ỉ", "quote": "đau bụng âm ỉ", "utterance_id": "utt_02"}} và "history_of_present_illness": {{"value": "Đau bụng âm ỉ 2 ngày", "quote": "Tôi bị đau bụng âm ỉ hai ngày nay", "utterance_id": "utt_02"}}.
 
 Cấu trúc JSON bắt buộc:
 {{

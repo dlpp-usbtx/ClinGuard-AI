@@ -69,6 +69,8 @@ services:
       LLM_MODE: ${LLM_MODE:-local}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://llama-cpu:8080/v1}
       LLM_MODEL: ${LLM_MODEL:-medgemma-4b-it}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      ALLOW_REMOTE_LLM: ${ALLOW_REMOTE_LLM:-false}
       ASR_MODE: ${ASR_MODE:-local}
       PHOWHISPER_MODEL_DIR: ${PHOWHISPER_MODEL_DIR:-/models/phowhisper}
       ASR_DEVICE: ${ASR_DEVICE:-cpu}
@@ -77,7 +79,7 @@ services:
       ALLOW_SEED_FALLBACK: "false"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ${PHOWHISPER_MODELS_DIR:-./models/phowhisper}:/models/phowhisper:ro
     extra_hosts:

@@ -107,6 +107,87 @@ def diarize_segments(
     return utterances
 
 
+_VAD_SAMPLE_RATE = 16000
+_VAD_SLICE_PAD_SECONDS = 0.15
+
+
+def _transcribe_with_vad(
+    model: Any,
+    path: str,
+    options: dict,
+    pause_threshold: float,
+) -> List[dict]:
+    """Split audio into speech turns using Silero VAD before running PhoWhisper.
+
+    PhoWhisper checkpoints are fine-tuned without Whisper timestamp tokens and
+    often collapse an entire multi-turn recording into a single segment. Using
+    Silero VAD produces real speech boundaries so pause-based ``BS``/``BN``
+    diarization works reliably.
+    """
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    audio = decode_audio(path, sampling_rate=_VAD_SAMPLE_RATE)
+    if len(audio) == 0:
+        return []
+
+    min_silence_ms = max(250, int(round(pause_threshold * 1000)) - 100)
+    vad_options = VadOptions(
+        min_speech_duration_ms=250,
+        min_silence_duration_ms=min_silence_ms,
+        speech_pad_ms=0,
+    )
+    speech_chunks = get_speech_timestamps(audio, vad_options, sampling_rate=_VAD_SAMPLE_RATE)
+    if not speech_chunks:
+        return []
+
+    pad_samples = int(_VAD_SLICE_PAD_SECONDS * _VAD_SAMPLE_RATE)
+    total_samples = len(audio)
+    segments_out: List[dict] = []
+
+    for idx, chunk in enumerate(speech_chunks):
+        start_sample = int(chunk["start"])
+        end_sample = int(chunk["end"])
+        if end_sample <= start_sample:
+            continue
+
+        if idx > 0:
+            prev_end = int(speech_chunks[idx - 1]["end"])
+            left_bound = prev_end + max(0, (start_sample - prev_end) // 2)
+        else:
+            left_bound = 0
+
+        if idx + 1 < len(speech_chunks):
+            next_start = int(speech_chunks[idx + 1]["start"])
+            right_bound = end_sample + max(0, (next_start - end_sample) // 2)
+        else:
+            right_bound = total_samples
+
+        slice_start = max(left_bound, start_sample - pad_samples)
+        slice_end = min(right_bound, end_sample + pad_samples)
+        chunk_audio = audio[slice_start:slice_end]
+
+        chunk_segments, _info = model.transcribe(
+            chunk_audio,
+            condition_on_previous_text=False,
+            **options,
+        )
+        text = " ".join(
+            str(_segment_value(seg, "text") or "").strip()
+            for seg in chunk_segments
+            if str(_segment_value(seg, "text") or "").strip()
+        ).strip()
+        if text:
+            segments_out.append(
+                {
+                    "start": start_sample / _VAD_SAMPLE_RATE,
+                    "end": end_sample / _VAD_SAMPLE_RATE,
+                    "text": text,
+                }
+            )
+    return segments_out
+
+
 def transcribe_file(path: str) -> List[Utterance]:
     """Transcribe a WAV file on disk with the local faster-whisper model."""
     model = _load_model()
@@ -114,8 +195,13 @@ def transcribe_file(path: str) -> List[Utterance]:
     if settings.asr_language:
         options["language"] = settings.asr_language
     try:
-        segments, _info = model.transcribe(path, **options)
-        segment_list = list(segments)
+        try:
+            segment_list: Any = _transcribe_with_vad(
+                model, path, options, settings.asr_pause_threshold
+            )
+        except ImportError:
+            segments, _info = model.transcribe(path, **options)
+            segment_list = list(segments)
     except Exception as exc:  # pragma: no cover - depends on local model runtime
         raise ASRError(f"Lỗi nhận dạng giọng nói cục bộ: {exc}") from exc
     return diarize_segments(segment_list, settings.asr_pause_threshold)
