@@ -82,6 +82,20 @@ function clinicalContext(record, patient) {
   return { demographics, allergies, current_meds: record?.current_meds || [] };
 }
 
+function fillPatientDemographics(record, patient) {
+  if (!record || !patient) return record;
+  const { age, sex } = patientDemographics(patient);
+  const demographics = record.demographics || {};
+  return {
+    ...record,
+    demographics: {
+      ...demographics,
+      age: demographics.age ?? age,
+      sex: demographics.sex ?? sex,
+    },
+  };
+}
+
 function createEmptyRecord(template, patient) {
   const demographics = patientDemographics(patient);
   const specialtyFields = {};
@@ -140,7 +154,12 @@ export default function App() {
   const [guidelines, setGuidelines] = useState([]);
   const [guidelineQuery, setGuidelineQuery] = useState("");
   const [selectedPatient, setSelectedPatient] = useState(null);
-  const [sessionPatient, setSessionPatient] = useState(null);
+  const [sessionPatient, setSessionPatientState] = useState(null);
+  const sessionPatientRef = useRef(null);
+  const setSessionPatient = useCallback((patient) => {
+    sessionPatientRef.current = patient;
+    setSessionPatientState(patient);
+  }, []);
   const [sessionStep, setSessionStep] = useState(1);
   const [detail, setDetail] = useState(null);
   const closeDetail = useCallback(() => setDetail(null), []);
@@ -429,7 +448,9 @@ export default function App() {
         setExtractError(null);
         try {
           const result = await extractMedicalRecord(job.template, job.utterances);
-          if (job.seq === extractSeq.current) setRecord(result);
+          if (job.seq === extractSeq.current) {
+            setRecord(fillPatientDemographics(result, sessionPatientRef.current));
+          }
         } catch (error) {
           if (job.seq === extractSeq.current) setExtractError(extractErrorMessage(error));
         }
@@ -734,7 +755,7 @@ export default function App() {
     setDoctorId("BS_001");
     setSessionId(uid("ses"));
     setAuthenticated(false);
-  }, [resetForNewPatient, replaceAudioUrl]);
+  }, [resetForNewPatient, replaceAudioUrl, setSessionPatient]);
 
   const handleOpenPatient = useCallback(async (patientId) => {
     try {
@@ -754,6 +775,7 @@ export default function App() {
     try {
       const patient = await getPatient(patientId);
       setSessionPatient(patient);
+      setRecord((current) => fillPatientDemographics(current, patient));
       setWorkspaceError(null);
       setSessionNotice({
         type: "success",
@@ -765,7 +787,7 @@ export default function App() {
       setWorkspaceError(message);
       setSessionNotice({ type: "error", text: message });
     }
-  }, []);
+  }, [setSessionPatient]);
 
   const startPatientSession = useCallback(async (patientId) => {
     try {
@@ -781,7 +803,7 @@ export default function App() {
     } catch (error) {
       setWorkspaceError(extractErrorMessage(error));
     }
-  }, [resetForNewPatient, replaceAudioUrl]);
+  }, [resetForNewPatient, replaceAudioUrl, setSessionPatient]);
 
   const startNewSession = () => {
     setSessionPatient(null);
@@ -1003,7 +1025,7 @@ export default function App() {
       <div className="workspace-step-footer">
         <button className="btn btn-secondary" type="button" onClick={() => sessionStep > 1 ? setSessionStep(sessionStep - 1) : setRoute("dashboard")}>{sessionStep > 1 ? "← Bước trước" : "← Tổng quan"}</button>
         {sessionStep < 3 ? <button className="figma-primary" type="button" onClick={() => setSessionStep(sessionStep + 1)}>Tiếp tục →</button>
-          : <button className="btn btn-secondary" type="button" onClick={() => setRoute("dashboard")}>Về tổng quan</button>}
+          : <button className="btn btn-secondary" type="button" onClick={() => setRoute("dashboard")}>Hoàn tất phiên khám</button>}
       </div>
     </section>
   );
