@@ -6,10 +6,12 @@ Run locally:
 from __future__ import annotations
 
 import logging
+import secrets
+import threading
 from functools import lru_cache
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi import Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -21,15 +23,24 @@ from sqlalchemy import select
 import asr
 import audit_log
 from models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
-from config import settings
+from config import (
+    get_default_llm_base_url,
+    normalize_llm_base_url,
+    reset_runtime_llm_base_url,
+    set_runtime_llm_base_url,
+    settings,
+)
 from db import get_db, ping_db
-from extractor import ExtractorError, extract_medical_record
+from extractor import ExtractorError, extract_medical_record, is_local_endpoint, probe_llm_status
 from knowledge import KnowledgeBase
 from safety_engine import check_prescription as run_prescription_check
 from schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
     HealthResponse,
+    LLMConfigUpdateRequest,
+    LLMConfigUpdateResponse,
+    LLMStatusResponse,
     OverrideLogRequest,
     OverrideLogResponse,
     PrescriptionCheckRequest,
@@ -45,6 +56,45 @@ from template_engine import (
 )
 
 logger = logging.getLogger("clinguard")
+
+# In-memory demo doctor sessions (replace with hospital IAM/OIDC in production).
+_DOCTOR_SESSIONS_LOCK = threading.Lock()
+_DOCTOR_SESSIONS: Dict[str, Dict[str, str]] = {}
+
+
+def _issue_doctor_session(doctor_id: str) -> tuple[str, Dict[str, str]]:
+    doctor = {"id": doctor_id, "name": "Bác sĩ demo", "role": "Bác sĩ"}
+    token = secrets.token_urlsafe(32)
+    with _DOCTOR_SESSIONS_LOCK:
+        _DOCTOR_SESSIONS[token] = doctor
+    return token, doctor
+
+
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
+def require_doctor_session(authorization: Optional[str] = Header(default=None)) -> Dict[str, str]:
+    token = _extract_bearer_token(authorization)
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Yêu cầu phiên đăng nhập bác sĩ hợp lệ để thực hiện thao tác này.",
+        )
+    with _DOCTOR_SESSIONS_LOCK:
+        doctor = _DOCTOR_SESSIONS.get(token)
+    if doctor is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Phiên đăng nhập bác sĩ không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
+        )
+    return doctor
 
 app = FastAPI(
     title=settings.app_name,
@@ -158,6 +208,80 @@ def health():
     )
 
 
+@app.get("/api/llm/status", response_model=LLMStatusResponse)
+def llm_status(
+    url: Optional[str] = None,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Probe ``<active_base_url>/models`` with a short timeout (never exposes API keys)."""
+    candidate: Optional[str] = None
+    if url is not None and url.strip():
+        require_doctor_session(authorization)
+        try:
+            candidate = normalize_llm_base_url(url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return probe_llm_status(base_url=candidate, timeout_seconds=4.0)
+
+
+@app.put("/api/llm/config", response_model=LLMConfigUpdateResponse)
+def update_llm_config(
+    payload: LLMConfigUpdateRequest,
+    doctor: Dict[str, str] = Depends(require_doctor_session),
+):
+    """Update or reset the runtime LLM base URL without recreating the backend container."""
+    default_url = get_default_llm_base_url(settings)
+    if payload.reset:
+        reset_url = reset_runtime_llm_base_url(current_settings=settings)
+        return LLMConfigUpdateResponse(
+            status="reset",
+            base_url=reset_url,
+            source="env",
+            default_base_url=default_url,
+            message="Đã khôi phục link LLM mặc định theo cấu hình .env.",
+        )
+
+    if not payload.base_url or not payload.base_url.strip():
+        raise HTTPException(status_code=422, detail="Vui lòng nhập link LLM hợp lệ (http:// hoặc https://).")
+
+    try:
+        normalized = normalize_llm_base_url(payload.base_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if not settings.allow_remote_llm and not is_local_endpoint(normalized):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Backend đang bật chế độ nội bộ (ALLOW_REMOTE_LLM=false), không thể áp dụng URL bên ngoài. "
+                "Đặt ALLOW_REMOTE_LLM=true trong .env nếu muốn dùng Colab Tunnel."
+            ),
+        )
+
+    set_runtime_llm_base_url(normalized, updated_by=doctor["id"], current_settings=settings)
+    return LLMConfigUpdateResponse(
+        status="updated",
+        base_url=normalized,
+        source="runtime",
+        default_base_url=default_url,
+        message="Đã áp dụng link LLM mới ngay lập tức.",
+    )
+
+
+@app.delete("/api/llm/config", response_model=LLMConfigUpdateResponse)
+def reset_llm_config(doctor: Dict[str, str] = Depends(require_doctor_session)):
+    """Reset the runtime LLM base URL back to ``.env`` default."""
+    _ = doctor
+    default_url = reset_runtime_llm_base_url(current_settings=settings)
+    return LLMConfigUpdateResponse(
+        status="reset",
+        base_url=default_url,
+        source="env",
+        default_base_url=default_url,
+        message="Đã khôi phục link LLM mặc định theo cấu hình .env.",
+    )
+
+
 @app.get("/api/templates", response_model=List[TemplateSummary])
 def get_templates(db: Session = Depends(get_db)):
     """List the 29 Ministry-of-Health standard medical record templates."""
@@ -204,7 +328,10 @@ def extract(request: ExtractRequest, db: Session = Depends(get_db)):
     try:
         return extract_medical_record(request, template)
     except ExtractorError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return JSONResponse(
+            status_code=502,
+            content={"detail": str(exc), "error_code": getattr(exc, "error_code", "LLM_ERROR")},
+        )
 
 
 @app.post("/api/check-prescription", response_model=PrescriptionCheckResponse)
@@ -408,8 +535,19 @@ def list_audit(db: Session = Depends(get_db), limit: int = 100):
 @app.post("/api/auth/demo-login")
 def demo_login(payload: dict = Body(...)):
     """Demo-only local identity; production must integrate hospital IAM."""
-    doctor_id = str(payload.get("doctor_id") or "BS_001").strip()
-    return {"status": "ok", "doctor": {"id": doctor_id, "name": "Bác sĩ demo", "role": "Bác sĩ"}}
+    doctor_id = str(payload.get("doctor_id") or "BS_001").strip() or "BS_001"
+    token, doctor = _issue_doctor_session(doctor_id)
+    return {"status": "ok", "token": token, "doctor": doctor}
+
+
+@app.post("/api/auth/logout")
+def demo_logout(authorization: Optional[str] = Header(default=None)):
+    """Revoke the current demo doctor session token if present."""
+    token = _extract_bearer_token(authorization)
+    if token:
+        with _DOCTOR_SESSIONS_LOCK:
+            _DOCTOR_SESSIONS.pop(token, None)
+    return {"status": "ok"}
 
 
 @app.get("/api/queue")

@@ -26,6 +26,28 @@ def kb() -> KnowledgeBase:
     return KnowledgeBase.from_seed()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_llm_runtime_config(tmp_path, monkeypatch):
+    """Prevent tests from reading or modifying a real work/llm_runtime.json file."""
+    import dataclasses
+
+    import config
+    import extractor
+    import main
+    import role_classifier
+
+    isolated_path = str(tmp_path / "llm_runtime.json")
+    for module in (config, extractor, main, role_classifier):
+        monkeypatch.setattr(
+            module,
+            "settings",
+            dataclasses.replace(module.settings, llm_runtime_config_path=isolated_path),
+        )
+    main._DOCTOR_SESSIONS.clear()
+    yield
+    main._DOCTOR_SESSIONS.clear()
+
+
 @pytest.fixture
 def audit_db_session():
     """SQLite in-memory stand-in for the ``audit`` schema (no PostgreSQL needed).

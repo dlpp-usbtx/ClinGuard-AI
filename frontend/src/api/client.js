@@ -13,6 +13,42 @@ const api = axios.create({
   timeout: 180000,
 });
 
+const AUTH_TOKEN_STORAGE_KEY = "clinguard.authToken";
+
+export function getAuthToken() {
+  try {
+    return sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    else sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearAuthToken() {
+  setAuthToken("");
+}
+
+api.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export function extractErrorCode(error) {
+  return error?.response?.data?.error_code || null;
+}
+
 /** Extract a readable Vietnamese error message from an Axios / FastAPI error. */
 export function extractErrorMessage(error) {
   if (!error) return "Đã xảy ra lỗi không xác định.";
@@ -39,6 +75,23 @@ export function extractErrorMessage(error) {
 
 export async function getHealth() {
   const { data } = await api.get("/api/health");
+  return data;
+}
+
+export async function getLlmStatus(candidateUrl = "") {
+  const trimmed = String(candidateUrl || "").trim();
+  const config = trimmed ? { params: { url: trimmed } } : undefined;
+  const { data } = await api.get("/api/llm/status", config);
+  return data;
+}
+
+export async function updateLlmConfig(payload) {
+  const { data } = await api.put("/api/llm/config", payload);
+  return data;
+}
+
+export async function resetLlmConfig() {
+  const { data } = await api.delete("/api/llm/config");
   return data;
 }
 
@@ -119,6 +172,11 @@ export async function listAudit(limit = 100) {
 
 export async function demoLogin(payload) {
   const { data } = await api.post("/api/auth/demo-login", payload);
+  return data;
+}
+
+export async function demoLogout() {
+  const { data } = await api.post("/api/auth/logout");
   return data;
 }
 

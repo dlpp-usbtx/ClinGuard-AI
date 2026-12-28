@@ -210,13 +210,38 @@ function EntityList({
  * grounded entity shows its verbatim provenance; unverified entities get a
  * warning border so fabricated data is never mistaken for evidence.
  */
+const LLM_CONNECTION_ERROR_CODES = new Set([
+  "LLM_DNS_ERROR",
+  "LLM_TIMEOUT",
+  "LLM_CONNECT_ERROR",
+  "LLM_SSL_ERROR",
+  "LLM_TUNNEL_OFFLINE",
+  "LLM_BAD_GATEWAY",
+  "LLM_SERVICE_UNAVAILABLE",
+  "LLM_GATEWAY_TIMEOUT",
+  "LLM_ENDPOINT_NOT_FOUND",
+  "LLM_AUTH_ERROR",
+  "LLM_REMOTE_DISALLOWED",
+  "LLM_INVALID_URL",
+]);
+
+function isLlmConnectionError(errorCode, errorMessage) {
+  if (errorCode && LLM_CONNECTION_ERROR_CODES.has(errorCode)) return true;
+  return /colab llm|tunnel|mất kết nối|quá thời gian chờ|không phân giải|502|503|504|530/i.test(
+    String(errorMessage || "")
+  );
+}
+
 export default function MedicalRecordForm({
   record,
   template,
   extracting,
   extractError,
+  extractErrorCode,
   hasUtterances,
   onRetry,
+  onOpenLlmSettings,
+  onCreateManualRecord,
   onChange,
   onFocusUtterance,
   activeUtteranceId,
@@ -284,6 +309,7 @@ export default function MedicalRecordForm({
   }
 
   if (extractError) {
+    const isTunnelError = isLlmConnectionError(extractErrorCode, extractError);
     return (
       <section className="card record-card" aria-labelledby="record-heading">
         <div className="card-head">
@@ -297,14 +323,26 @@ export default function MedicalRecordForm({
         </div>
         <div className="record-state record-state-error" role="alert">
           <span className="state-icon">⚠</span>
-          <div>
-            <strong>Không trích xuất được bệnh án</strong>
+          <div className="record-error-content">
+            <strong>{isTunnelError ? "Mất kết nối tới Colab LLM" : "Không trích xuất được bệnh án"}</strong>
             <p>{extractError}</p>
-            {hasUtterances && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
-                Thử trích xuất lại
-              </button>
-            )}
+            <div className="record-error-actions">
+              {isTunnelError && onOpenLlmSettings && (
+                <button type="button" className="figma-primary btn-sm" onClick={onOpenLlmSettings}>
+                  Mở cài đặt link LLM
+                </button>
+              )}
+              {hasUtterances && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
+                  Thử trích xuất lại
+                </button>
+              )}
+              {onCreateManualRecord && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onCreateManualRecord}>
+                  Tạo bệnh án nhập tay
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </section>

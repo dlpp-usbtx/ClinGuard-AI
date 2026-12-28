@@ -115,3 +115,27 @@ class HealthResponse(BaseModel):
     status: str
     mode: str
     db: str
+
+
+class LLMStatusResponse(BaseModel):
+    connected: bool
+    base_url: str
+    latency_ms: Optional[int] = None
+    error_code: Optional[str] = None
+    message: str
+    source: Literal["runtime", "env", "preview"] = "env"
+    default_base_url: Optional[str] = None
+    llm_mode: Optional[str] = None
+
+
+class LLMConfigUpdateRequest(BaseModel):
+    base_url: Optional[str] = None
+    reset: bool = False
+
+
+class LLMConfigUpdateResponse(BaseModel):
+    status: Literal["updated", "reset"]
+    base_url: str
+    source: Literal["runtime", "env"]
+    default_base_url: str
+    message: str

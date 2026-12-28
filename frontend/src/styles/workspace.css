@@ -504,3 +504,184 @@ body { background: #f7f9f8; font-size: 14px; line-height: 1.5; }
 }
 .workspace-session .patient-context .figma-primary,
 .workspace-session .patient-context .select { min-height: 34px; padding: 6px 10px; font-size: 13px; }
+
+/* Colab LLM runtime status badge & quick URL settings */
+.llm-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.llm-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #d5e2de;
+  background: #f4f7f6;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.llm-status-badge:hover { filter: brightness(0.97); }
+.llm-status-badge small {
+  font-weight: 600;
+  opacity: 0.8;
+  font-size: 11px;
+}
+.llm-status-badge.is-connected {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.llm-status-badge.is-disconnected {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+.llm-status-badge.is-checking {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+.llm-status-badge-compact {
+  cursor: default;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  max-width: 100%;
+}
+.llm-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #94a3b8;
+}
+.llm-status-badge.is-connected .llm-status-dot { background: #10b981; }
+.llm-status-badge.is-disconnected .llm-status-dot { background: #ef4444; }
+.llm-refresh-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #dce6e2;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color .15s ease, color .15s ease;
+}
+.llm-refresh-btn:hover:not(:disabled) {
+  background: #eaf3f1;
+  color: #2f5e58;
+}
+.llm-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.doctor-settings-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #e5ecea;
+  border-radius: 12px;
+  background: #fff;
+}
+.figma-doctor .doctor-id-field {
+  display: grid;
+  gap: 4px;
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.llm-settings-box {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #edf2f0;
+}
+.llm-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.figma-doctor .llm-url-field {
+  display: grid;
+  gap: 4px;
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.figma-doctor .llm-url-field input {
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.llm-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.llm-settings-actions .figma-primary,
+.llm-settings-actions .btn {
+  padding: 5px 9px;
+  font-size: 12px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+.llm-settings-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.llm-feedback {
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+}
+.llm-feedback.is-success {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.llm-feedback.is-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.llm-feedback.is-info {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.record-error-content {
+  min-width: 0;
+  flex: 1;
+}
+.record-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.record-error-actions .figma-primary {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}

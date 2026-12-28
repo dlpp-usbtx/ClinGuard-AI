@@ -14,13 +14,22 @@ import ipaddress
 import json
 import re
 import socket
+import ssl
+import time
 import unicodedata
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 import httpx
 
-from config import settings
+from config import (
+    get_active_llm_base_url,
+    get_default_llm_base_url,
+    get_llm_base_url_source,
+    normalize_llm_base_url,
+    settings,
+)
 from schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
@@ -33,6 +42,249 @@ from schemas import (
 
 class ExtractorError(RuntimeError):
     """Raised when the local LLM is unreachable or returns unusable output."""
+
+    def __init__(self, message: str, *, error_code: str = "LLM_ERROR") -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
+@dataclass(frozen=True)
+class LLMErrorInfo:
+    error_code: str
+    message: str
+
+
+_DNS_ERROR_MARKERS = (
+    "name or service not known",
+    "getaddrinfo failed",
+    "nodename nor servname",
+    "temporary failure in name resolution",
+    "no address associated with hostname",
+    "name resolution",
+)
+_SSL_ERROR_MARKERS = (
+    "ssl",
+    "tls",
+    "certificate verify failed",
+    "wrong version number",
+    "handshake failure",
+)
+
+
+def _iter_exception_chain(exc: BaseException):
+    seen = set()
+    current: Optional[BaseException] = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def classify_llm_http_status(status_code: int) -> LLMErrorInfo:
+    """Map LLM / Cloudflare Tunnel HTTP status codes to clear Vietnamese errors."""
+    if status_code == 530:
+        return LLMErrorInfo(
+            error_code="LLM_TUNNEL_OFFLINE",
+            message=(
+                "Mất kết nối tới Colab LLM (HTTP 530 — link Cloudflare Tunnel đã hết hạn hoặc Colab đang tắt). "
+                "Vui lòng mở lại colab_medgemma.ipynb, dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+    if status_code == 502:
+        return LLMErrorInfo(
+            error_code="LLM_BAD_GATEWAY",
+            message=(
+                "Mất kết nối tới Colab LLM (HTTP 502 Bad Gateway — llama-server trên Colab chưa chạy hoặc đã dừng). "
+                "Vui lòng mở lại colab_medgemma.ipynb, dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+    if status_code == 503:
+        return LLMErrorInfo(
+            error_code="LLM_SERVICE_UNAVAILABLE",
+            message=(
+                "Colab LLM tạm thời không khả dụng (HTTP 503 — mô hình đang nạp hoặc Colab quá tải). "
+                "Vui lòng chờ vài giây hoặc cập nhật link mới trong Cài đặt rồi thử lại."
+            ),
+        )
+    if status_code == 504:
+        return LLMErrorInfo(
+            error_code="LLM_GATEWAY_TIMEOUT",
+            message=(
+                "Colab LLM phản hồi quá thời gian qua tunnel (HTTP 504 Gateway Timeout). "
+                "Vui lòng kiểm tra colab_medgemma.ipynb hoặc thử lại sau."
+            ),
+        )
+    if status_code in (401, 403):
+        return LLMErrorInfo(
+            error_code="LLM_AUTH_ERROR",
+            message=(
+                f"Máy chủ LLM từ chối truy cập (HTTP {status_code}). "
+                "Vui lòng kiểm tra lại cấu hình link LLM trong Cài đặt."
+            ),
+        )
+    if status_code == 404:
+        return LLMErrorInfo(
+            error_code="LLM_ENDPOINT_NOT_FOUND",
+            message=(
+                "Không tìm thấy API OpenAI-compatible tại đường dẫn LLM (HTTP 404). "
+                "Vui lòng kiểm tra link có đúng đuôi /v1 trong Cài đặt."
+            ),
+        )
+    return LLMErrorInfo(
+        error_code=f"LLM_HTTP_{status_code}",
+        message=(
+            f"Máy chủ LLM trả về lỗi HTTP {status_code}. "
+            "Vui lòng kiểm tra trạng thái Colab LLM trong Cài đặt rồi thử lại."
+        ),
+    )
+
+
+def classify_llm_exception(exc: BaseException) -> LLMErrorInfo:
+    """Translate DNS, timeout, SSL, Cloudflare Tunnel, and HTTP errors into structured Vietnamese messages."""
+    if isinstance(exc, ExtractorError):
+        return LLMErrorInfo(error_code=exc.error_code, message=str(exc))
+    if isinstance(exc, httpx.HTTPStatusError):
+        return classify_llm_http_status(exc.response.status_code)
+    if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+        return LLMErrorInfo(
+            error_code="LLM_TIMEOUT",
+            message=(
+                "Kết nối tới Colab LLM quá thời gian chờ (Colab đang khởi động, quá tải hoặc đã ngắt). "
+                "Vui lòng kiểm tra colab_medgemma.ipynb hoặc dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+
+    chain = list(_iter_exception_chain(exc))
+    combined_msg = " ".join(str(item).lower() for item in chain if str(item))
+
+    if any(isinstance(item, socket.gaierror) for item in chain) or any(
+        marker in combined_msg for marker in _DNS_ERROR_MARKERS
+    ):
+        return LLMErrorInfo(
+            error_code="LLM_DNS_ERROR",
+            message=(
+                "Mất kết nối tới Colab LLM (không phân giải được tên miền — link tunnel đã hết hạn hoặc Colab đang tắt). "
+                "Vui lòng mở lại colab_medgemma.ipynb, dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+
+    if any(isinstance(item, ssl.SSLError) for item in chain) or any(
+        marker in combined_msg for marker in _SSL_ERROR_MARKERS
+    ):
+        return LLMErrorInfo(
+            error_code="LLM_SSL_ERROR",
+            message=(
+                "Lỗi kết nối bảo mật SSL/TLS tới Colab LLM (link tunnel lỗi hoặc chưa sẵn sàng). "
+                "Vui lòng kiểm tra lại link tunnel trong Cài đặt rồi thử lại."
+            ),
+        )
+
+    if isinstance(exc, (httpx.ConnectError, httpx.NetworkError, httpx.RemoteProtocolError, httpx.ProxyError, OSError)):
+        return LLMErrorInfo(
+            error_code="LLM_CONNECT_ERROR",
+            message=(
+                "Mất kết nối tới Colab LLM (link tunnel đã hết hạn hoặc Colab đang tắt). "
+                "Vui lòng mở lại colab_medgemma.ipynb, dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+
+    if isinstance(exc, httpx.HTTPError):
+        return LLMErrorInfo(
+            error_code="LLM_CONNECT_ERROR",
+            message=(
+                "Không kết nối được tới Colab LLM. "
+                "Vui lòng kiểm tra colab_medgemma.ipynb, dán link mới vào Cài đặt rồi thử lại."
+            ),
+        )
+
+    return LLMErrorInfo(
+        error_code="LLM_ERROR",
+        message="Không thể kết nối hoặc xử lý phản hồi từ Colab LLM. Vui lòng thử lại sau.",
+    )
+
+
+def probe_llm_status(
+    *,
+    base_url: Optional[str] = None,
+    timeout_seconds: float = 4.0,
+) -> Dict[str, Any]:
+    """Lightweight connectivity probe against ``<base_url>/models`` (never exposes API keys)."""
+    is_preview = base_url is not None
+    raw_target = base_url if is_preview else get_active_llm_base_url(settings)
+    source = "preview" if is_preview else get_llm_base_url_source(settings)
+    default_base = get_default_llm_base_url(settings)
+
+    try:
+        normalized_base = normalize_llm_base_url(raw_target)
+    except ValueError as exc:
+        return {
+            "connected": False,
+            "base_url": str(raw_target or "").strip(),
+            "latency_ms": None,
+            "error_code": "LLM_INVALID_URL",
+            "message": str(exc),
+            "source": source,
+            "default_base_url": default_base,
+            "llm_mode": settings.llm_mode,
+        }
+
+    models_url = f"{normalized_base}/models"
+    if not settings.allow_remote_llm and not is_local_endpoint(models_url):
+        return {
+            "connected": False,
+            "base_url": normalized_base,
+            "latency_ms": None,
+            "error_code": "LLM_REMOTE_DISALLOWED",
+            "message": (
+                "LLM endpoint phải là địa chỉ nội bộ (localhost/LAN on-premise); "
+                "từ chối gọi dịch vụ bên ngoài để bảo đảm Zero-Data-Egress."
+            ),
+            "source": source,
+            "default_base_url": default_base,
+            "llm_mode": settings.llm_mode,
+        }
+
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+    started = time.perf_counter()
+    try:
+        with httpx.Client(timeout=timeout_seconds) as client:
+            response = client.get(models_url, headers=headers)
+            latency_ms = max(0, int(round((time.perf_counter() - started) * 1000)))
+            if response.status_code >= 400:
+                info = classify_llm_http_status(response.status_code)
+                return {
+                    "connected": False,
+                    "base_url": normalized_base,
+                    "latency_ms": latency_ms,
+                    "error_code": info.error_code,
+                    "message": info.message,
+                    "source": source,
+                    "default_base_url": default_base,
+                    "llm_mode": settings.llm_mode,
+                }
+            return {
+                "connected": True,
+                "base_url": normalized_base,
+                "latency_ms": latency_ms,
+                "error_code": None,
+                "message": f"Đã kết nối Colab LLM ({latency_ms} ms).",
+                "source": source,
+                "default_base_url": default_base,
+                "llm_mode": settings.llm_mode,
+            }
+    except Exception as exc:
+        latency_ms = max(0, int(round((time.perf_counter() - started) * 1000)))
+        info = classify_llm_exception(exc)
+        return {
+            "connected": False,
+            "base_url": normalized_base,
+            "latency_ms": latency_ms,
+            "error_code": info.error_code,
+            "message": info.message,
+            "source": source,
+            "default_base_url": default_base,
+            "llm_mode": settings.llm_mode,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -217,11 +469,17 @@ def _is_private_ip(address: str) -> bool:
 
 def call_local_llm(system_prompt: str, user_prompt: str, *, base_url: Optional[str] = None) -> str:
     """POST to the self-hosted llama.cpp OpenAI-compatible endpoint."""
-    url = (base_url or settings.llm_base_url).rstrip("/") + "/chat/completions"
+    raw_base = base_url if base_url is not None else get_active_llm_base_url(settings)
+    try:
+        active_base = normalize_llm_base_url(raw_base)
+    except ValueError as exc:
+        raise ExtractorError(str(exc), error_code="LLM_INVALID_URL") from exc
+    url = active_base + "/chat/completions"
     if not settings.allow_remote_llm and not is_local_endpoint(url):
         raise ExtractorError(
             "LLM endpoint phải là địa chỉ nội bộ (localhost/LAN on-premise); "
-            "từ chối gọi dịch vụ bên ngoài để bảo đảm Zero-Data-Egress."
+            "từ chối gọi dịch vụ bên ngoài để bảo đảm Zero-Data-Egress.",
+            error_code="LLM_REMOTE_DISALLOWED",
         )
     payload = {
         "model": settings.llm_model,
@@ -239,19 +497,27 @@ def call_local_llm(system_prompt: str, user_prompt: str, *, base_url: Optional[s
             response = client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             data = response.json()
-    except httpx.TimeoutException as exc:
-        raise ExtractorError("Local LLM quá thời gian chờ. Kiểm tra lại llama.cpp nội bộ.") from exc
-    except httpx.HTTPError as exc:
-        raise ExtractorError(f"Không gọi được Local LLM tại {settings.llm_base_url}: {exc}") from exc
+    except (httpx.HTTPError, TimeoutError, OSError) as exc:
+        info = classify_llm_exception(exc)
+        raise ExtractorError(info.message, error_code=info.error_code) from exc
     except ValueError as exc:
-        raise ExtractorError("Local LLM trả về dữ liệu không phải JSON.") from exc
+        raise ExtractorError(
+            "Colab LLM trả về dữ liệu không phải JSON hợp lệ.",
+            error_code="LLM_INVALID_RESPONSE",
+        ) from exc
 
     try:
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise ExtractorError("Phản hồi của Local LLM sai cấu trúc OpenAI-compatible.") from exc
+        raise ExtractorError(
+            "Phản hồi của Colab LLM sai cấu trúc OpenAI-compatible.",
+            error_code="LLM_INVALID_RESPONSE",
+        ) from exc
     if not isinstance(content, str) or not content.strip():
-        raise ExtractorError("Local LLM trả về nội dung rỗng.")
+        raise ExtractorError(
+            "Colab LLM trả về nội dung rỗng.",
+            error_code="LLM_INVALID_RESPONSE",
+        )
     return content
 
 

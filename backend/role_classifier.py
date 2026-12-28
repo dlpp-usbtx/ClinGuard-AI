@@ -9,8 +9,8 @@ from typing import Sequence
 
 import httpx
 
-from config import settings
-from extractor import is_local_endpoint
+from config import get_active_llm_base_url, normalize_llm_base_url, settings
+from extractor import classify_llm_exception, is_local_endpoint
 from schemas import Utterance
 
 logger = logging.getLogger(__name__)
@@ -88,10 +88,8 @@ def heuristic_mapping(utterances: Sequence[dict]) -> dict[str, str]:
 
 
 def request_role_llm(utterances: Sequence[dict]) -> str:
-    base = settings.role_llm_base_url or settings.llm_base_url
-    base = base.rstrip("/")
-    if not base.endswith("/v1"):
-        base += "/v1"
+    raw_base = settings.role_llm_base_url or get_active_llm_base_url(settings)
+    base = normalize_llm_base_url(raw_base)
     url = base + "/chat/completions"
     if not settings.allow_remote_llm and not is_local_endpoint(url):
         raise ValueError("Role LLM endpoint must be local/on-premise")
@@ -116,9 +114,10 @@ def classify_roles(utterances: Sequence[dict]) -> dict[str, str]:
     if settings.role_llm_enabled:
         try:
             return parse_mapping(request_role_llm(utterances), speakers)
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             # Never log patient text or model output.
-            logger.warning("Role LLM unavailable/invalid; using content heuristic")
+            code = classify_llm_exception(exc).error_code if isinstance(exc, (httpx.HTTPError, TimeoutError, OSError)) else exc.__class__.__name__
+            logger.warning("Role LLM unavailable/invalid (%s); using content heuristic", code)
     return heuristic_mapping(utterances)
 
 

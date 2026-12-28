@@ -71,6 +71,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-medgemma-4b-it}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
       ALLOW_REMOTE_LLM: ${ALLOW_REMOTE_LLM:-false}
+      LLM_RUNTIME_CONFIG_PATH: ${LLM_RUNTIME_CONFIG_PATH:-/app/work/llm_runtime.json}
       ASR_MODE: ${ASR_MODE:-local}
       PHOWHISPER_MODEL_DIR: ${PHOWHISPER_MODEL_DIR:-/models/phowhisper}
       ASR_DEVICE: ${ASR_DEVICE:-cpu}
@@ -93,6 +94,7 @@ services:
     volumes:
       - ${PHOWHISPER_MODELS_DIR:-./models/phowhisper}:/models/phowhisper:ro
       - ${SPEAKER_MODELS_DIR:-./models}:/speaker-models:ro
+      - ${WORK_DIR:-./work}:/app/work
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

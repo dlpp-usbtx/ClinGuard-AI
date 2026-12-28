@@ -15,9 +15,14 @@ import {
   approveRecord,
   reviewPrescription,
   checkPrescription,
+  clearAuthToken,
+  demoLogout,
+  extractErrorCode,
   extractErrorMessage,
   extractMedicalRecord,
+  getAuthToken,
   getHealth,
+  getLlmStatus,
   getTemplates,
   createPrescription,
   createRecord,
@@ -31,8 +36,11 @@ import {
   listPrescriptions,
   listRecords,
   listQueue,
+  resetLlmConfig,
   searchGuidelines,
+  setAuthToken,
   transcribeAudio,
+  updateLlmConfig,
 } from "./api/client.js";
 import { buildOrderPayloads } from "./utils/prescription.js";
 import { uid } from "./utils/text.js";
@@ -125,7 +133,11 @@ function loadSessionId() {
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(() => {
-    try { return sessionStorage.getItem("clinguard.demoAuth") === "1"; } catch { return false; }
+    try {
+      return sessionStorage.getItem("clinguard.demoAuth") === "1" && Boolean(getAuthToken());
+    } catch {
+      return false;
+    }
   });
   const [loginDoctorId, setLoginDoctorId] = useState(loadDoctorId);
   const [loginError, setLoginError] = useState(null);
@@ -199,6 +211,22 @@ export default function App() {
 
   // --- Backend status & templates -------------------------------------------
   const [health, setHealth] = useState({ state: "checking", db: null, mode: null });
+  const [llmStatus, setLlmStatus] = useState({
+    state: "idle",
+    baseUrl: "",
+    defaultBaseUrl: "",
+    source: "env",
+    latencyMs: null,
+    errorCode: null,
+    message: "",
+  });
+  const [llmUrlInput, setLlmUrlInput] = useState("");
+  const [llmChecking, setLlmChecking] = useState(false);
+  const [llmSaving, setLlmSaving] = useState(false);
+  const [llmFeedback, setLlmFeedback] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const llmInputRef = useRef(null);
+  const settingsDetailsRef = useRef(null);
   const [templates, setTemplates] = useState([]);
   const [templatesError, setTemplatesError] = useState(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState(null);
@@ -214,6 +242,7 @@ export default function App() {
   const [record, setRecord] = useState(null);
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState(null);
+  const [extractErrorCodeState, setExtractErrorCodeState] = useState(null);
   const [extractAttempt, setExtractAttempt] = useState(0);
   const extractSeq = useRef(0);
   const extractWork = useRef({ template: null, pending: null, running: false });
@@ -305,6 +334,144 @@ export default function App() {
     };
   }, []);
 
+  const refreshLlmStatus = useCallback(async ({ syncInput = false, showFeedback = false } = {}) => {
+    setLlmChecking(true);
+    setLlmStatus((prev) => (prev.state === "idle" ? { ...prev, state: "checking" } : prev));
+    try {
+      const data = await getLlmStatus();
+      const connected = data?.connected === true;
+      setLlmStatus({
+        state: connected ? "connected" : "disconnected",
+        baseUrl: data?.base_url || "",
+        defaultBaseUrl: data?.default_base_url || "",
+        source: data?.source || "env",
+        latencyMs: data?.latency_ms ?? null,
+        errorCode: data?.error_code || null,
+        message: data?.message || "",
+      });
+      if (syncInput && data?.base_url) {
+        setLlmUrlInput(data.base_url);
+      } else {
+        setLlmUrlInput((prev) => prev || data?.base_url || "");
+      }
+      if (showFeedback) {
+        setLlmFeedback({
+          type: connected ? "success" : "error",
+          text: data?.message || (connected ? "Đã kết nối Colab LLM." : "Mất kết nối tới Colab LLM."),
+        });
+      }
+      return data;
+    } catch (error) {
+      const msg = extractErrorMessage(error);
+      setLlmStatus((prev) => ({
+        ...prev,
+        state: "disconnected",
+        errorCode: extractErrorCode(error) || "LLM_STATUS_ERROR",
+        message: msg,
+      }));
+      if (showFeedback) {
+        setLlmFeedback({ type: "error", text: msg });
+      }
+      return null;
+    } finally {
+      setLlmChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    void refreshLlmStatus({ syncInput: true });
+  }, [authenticated, refreshLlmStatus]);
+
+  const handleTestLlmUrl = useCallback(async () => {
+    const candidate = llmUrlInput.trim();
+    if (!candidate) {
+      await refreshLlmStatus({ syncInput: true, showFeedback: true });
+      return;
+    }
+    setLlmChecking(true);
+    setLlmFeedback(null);
+    try {
+      const data = await getLlmStatus(candidate);
+      const connected = data?.connected === true;
+      setLlmFeedback({
+        type: connected ? "success" : "error",
+        text: data?.message || (connected ? "Kết nối thành công." : "Không kết nối được tới link LLM này."),
+      });
+      if (data?.base_url && data.base_url === llmStatus.baseUrl) {
+        setLlmStatus((prev) => ({
+          ...prev,
+          state: connected ? "connected" : "disconnected",
+          latencyMs: data?.latency_ms ?? null,
+          errorCode: data?.error_code || null,
+          message: data?.message || "",
+        }));
+      }
+    } catch (error) {
+      setLlmFeedback({ type: "error", text: extractErrorMessage(error) });
+    } finally {
+      setLlmChecking(false);
+    }
+  }, [llmUrlInput, llmStatus.baseUrl, refreshLlmStatus]);
+
+  const handleApplyLlmUrl = useCallback(async (event) => {
+    event?.preventDefault();
+    const candidate = llmUrlInput.trim();
+    if (!candidate) {
+      setLlmFeedback({ type: "error", text: "Vui lòng dán link Colab LLM (https://...trycloudflare.com/v1)." });
+      return;
+    }
+    setLlmSaving(true);
+    setLlmFeedback(null);
+    try {
+      const updated = await updateLlmConfig({ base_url: candidate });
+      if (updated?.base_url) setLlmUrlInput(updated.base_url);
+      const status = await refreshLlmStatus({ syncInput: true });
+      if (status?.connected) {
+        setLlmFeedback({
+          type: "success",
+          text: `${updated?.message || "Đã áp dụng link LLM mới."} ${status.message || ""}`.trim(),
+        });
+      } else {
+        setLlmFeedback({
+          type: "error",
+          text: `Đã áp dụng link mới (${updated?.base_url || candidate}), nhưng chưa kết nối được: ${status?.message || "Vui lòng kiểm tra lại Colab."}`,
+        });
+      }
+    } catch (error) {
+      setLlmFeedback({ type: "error", text: extractErrorMessage(error) });
+    } finally {
+      setLlmSaving(false);
+    }
+  }, [llmUrlInput, refreshLlmStatus]);
+
+  const handleResetLlmUrl = useCallback(async () => {
+    setLlmSaving(true);
+    setLlmFeedback(null);
+    try {
+      const reset = await resetLlmConfig();
+      if (reset?.base_url) setLlmUrlInput(reset.base_url);
+      const status = await refreshLlmStatus({ syncInput: true });
+      setLlmFeedback({
+        type: status?.connected ? "success" : "info",
+        text: `${reset?.message || "Đã khôi phục link mặc định."}${status?.message ? ` ${status.message}` : ""}`,
+      });
+    } catch (error) {
+      setLlmFeedback({ type: "error", text: extractErrorMessage(error) });
+    } finally {
+      setLlmSaving(false);
+    }
+  }, [refreshLlmStatus]);
+
+  const handleOpenLlmSettings = useCallback(() => {
+    setSettingsOpen(true);
+    setTimeout(() => {
+      settingsDetailsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      llmInputRef.current?.focus();
+      llmInputRef.current?.select();
+    }, 60);
+  }, []);
+
   const selectedTemplate = useMemo(
     () => templates.find((template) => template.template_id === selectedTemplateId) || null,
     [templates, selectedTemplateId]
@@ -321,6 +488,7 @@ export default function App() {
     setPrintDocument(null);
     setRecord(null);
     setExtractError(null);
+    setExtractErrorCodeState(null);
     setOrders([]);
     setCheckResult(null);
     setCheckError(null);
@@ -388,9 +556,16 @@ export default function App() {
     setSelectedTemplateId(templateId);
     setRecord(null);
     setExtractError(null);
+    setExtractErrorCodeState(null);
   }, []);
 
   const handleRetryExtract = useCallback(() => setExtractAttempt((count) => count + 1), []);
+
+  const handleCreateManualRecord = useCallback(() => {
+    setExtractError(null);
+    setExtractErrorCodeState(null);
+    setRecord(createEmptyRecord(selectedTemplate || templates[0], sessionPatient));
+  }, [selectedTemplate, templates, sessionPatient]);
 
   // --- Extraction: runs whenever transcript, template or retry changes ------
   useEffect(() => {
@@ -413,11 +588,17 @@ export default function App() {
         work.pending = null;
         setExtracting(true);
         setExtractError(null);
+        setExtractErrorCodeState(null);
         try {
           const result = await extractMedicalRecord(job.template, job.utterances);
           if (job.seq === extractSeq.current) setRecord(result);
         } catch (error) {
-          if (job.seq === extractSeq.current) setExtractError(extractErrorMessage(error));
+          if (job.seq === extractSeq.current) {
+            const errCode = extractErrorCode(error);
+            setExtractError(extractErrorMessage(error));
+            setExtractErrorCodeState(errCode);
+            void refreshLlmStatus();
+          }
         }
       }
       work.running = false;
@@ -671,8 +852,9 @@ export default function App() {
     setLoginError(null);
     try {
       const normalizedDoctorId = (loginDoctorId || "BS_001").trim() || "BS_001";
-      await demoLogin({ doctor_id: normalizedDoctorId });
+      const response = await demoLogin({ doctor_id: normalizedDoctorId });
       const nextSessionId = uid("ses");
+      setAuthToken(response?.token || "");
       setDoctorId(normalizedDoctorId);
       setSessionId(nextSessionId);
       try {
@@ -689,6 +871,8 @@ export default function App() {
   }, [loginDoctorId]);
 
   const handleLogout = useCallback(() => {
+    void demoLogout().catch(() => {});
+    clearAuthToken();
     try {
       sessionStorage.removeItem("clinguard.demoAuth");
       sessionStorage.removeItem("clinguard.sessionId");
@@ -714,6 +898,8 @@ export default function App() {
     setGuidelines([]);
     setGuidelineQuery("");
     setSeverityFilter("ALL");
+    setSettingsOpen(false);
+    setLlmFeedback(null);
     setRoute("dashboard");
     setLoginError(null);
     setLoginDoctorId("BS_001");
@@ -863,6 +1049,19 @@ export default function App() {
     </div>
   );
 
+  const llmBadgeText =
+    llmStatus.state === "connected"
+      ? "Colab LLM: Đang kết nối"
+      : llmStatus.state === "disconnected"
+        ? "Colab LLM: Mất kết nối"
+        : "Colab LLM: Đang kiểm tra…";
+  const llmBadgeTone =
+    llmStatus.state === "connected"
+      ? "is-connected"
+      : llmStatus.state === "disconnected"
+        ? "is-disconnected"
+        : "is-checking";
+
   const sessionView = (
     <section className="workspace-session">
       <div className="patient-context">
@@ -871,6 +1070,30 @@ export default function App() {
           <div><strong>{sessionPatient?.name || "Phiên khám mới"}</strong><p>{sessionPatient?.id || "Chưa chọn bệnh nhân"}{sessionPatient?.sex ? ` · ${sessionPatient.sex}` : ""}</p></div>
         </div>
         {sessionPatient?.allergies?.length > 0 && <span className="workspace-badge danger">Dị ứng · {sessionPatient.allergies.join(", ")}</span>}
+        <div className="llm-status-group">
+          <button
+            type="button"
+            className={`llm-status-badge ${llmBadgeTone}`}
+            onClick={handleOpenLlmSettings}
+            title={llmStatus.message || "Mở cài đặt link Colab LLM"}
+          >
+            <span className="llm-status-dot" aria-hidden="true" />
+            <span>{llmBadgeText}</span>
+            {llmStatus.state === "connected" && llmStatus.latencyMs != null && (
+              <small>{llmStatus.latencyMs}ms</small>
+            )}
+          </button>
+          <button
+            type="button"
+            className="llm-refresh-btn"
+            onClick={() => void refreshLlmStatus()}
+            disabled={llmChecking}
+            aria-label="Làm mới trạng thái Colab LLM"
+            title="Kiểm tra lại kết nối Colab LLM"
+          >
+            ↻
+          </button>
+        </div>
         {!sessionPatient && <div className="workspace-header-actions"><select className="select" aria-label="Chọn bệnh nhân" value="" onChange={(event) => attachSessionPatient(event.target.value)}>
           <option value="" disabled>Chọn bệnh nhân</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name} · {patient.id}</option>)}
         </select><button type="button" className="figma-primary" onClick={() => setCreatingPatient(true)}><WorkspaceIcon name="plus"/> Bệnh nhân mới</button></div>}
@@ -917,8 +1140,10 @@ export default function App() {
       <div className="workspace-step-content" hidden={sessionStep !== 2}>
         <TemplateSelector templates={templates} value={selectedTemplateId || ""} onChange={handleTemplateChange} />
         <MedicalRecordForm record={record} template={selectedTemplate} extracting={extracting} extractError={extractError}
-          hasUtterances={utterances.length > 0} onRetry={handleRetryExtract} onChange={setRecord}
-          onFocusUtterance={(id) => { handleSelectUtterance(id); setSessionStep(1); }} activeUtteranceId={activeUtteranceId} />
+          extractErrorCode={extractErrorCodeState} hasUtterances={utterances.length > 0} onRetry={handleRetryExtract}
+          onOpenLlmSettings={handleOpenLlmSettings} onCreateManualRecord={handleCreateManualRecord}
+          onChange={setRecord} onFocusUtterance={(id) => { handleSelectUtterance(id); setSessionStep(1); }}
+          activeUtteranceId={activeUtteranceId} />
         <div className="action-row session-action-bar">
           <button
             className="figma-primary"
@@ -944,7 +1169,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setRecord(createEmptyRecord(selectedTemplate || templates[0], sessionPatient))}
+                  onClick={handleCreateManualRecord}
                 >
                   Tạo bệnh án nhập tay
                 </button>
@@ -1099,8 +1324,97 @@ export default function App() {
           ))}
         </nav>
         <div className="figma-doctor">
-          <details><summary><span className="doctor-caption"><span className="patient-avatar">BS</span><span><strong>Bác sĩ</strong><small>{doctorId}</small></span></span><WorkspaceIcon name="settings"/></summary>
-            <label>Mã bác sĩ<input aria-label="Mã bác sĩ" value={doctorId} onChange={(event) => setDoctorId(event.target.value)} /></label></details>
+          <details
+            ref={settingsDetailsRef}
+            open={settingsOpen}
+            onToggle={(event) => setSettingsOpen(event.currentTarget.open)}
+          >
+            <summary>
+              <span className="doctor-caption">
+                <span className="patient-avatar">BS</span>
+                <span><strong>Bác sĩ</strong><small>{doctorId}</small></span>
+              </span>
+              <WorkspaceIcon name="settings"/>
+            </summary>
+            <div className="doctor-settings-panel">
+              <label className="doctor-id-field">
+                <span>Mã bác sĩ</span>
+                <input aria-label="Mã bác sĩ" value={doctorId} onChange={(event) => setDoctorId(event.target.value)} />
+              </label>
+
+              <form className="llm-settings-box" onSubmit={handleApplyLlmUrl}>
+                <div className="llm-settings-head">
+                  <span className={`llm-status-badge llm-status-badge-compact ${llmBadgeTone}`}>
+                    <span className="llm-status-dot" aria-hidden="true" />
+                    <span>{llmBadgeText}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="llm-refresh-btn"
+                    onClick={() => void refreshLlmStatus({ showFeedback: true })}
+                    disabled={llmChecking || llmSaving}
+                    aria-label="Làm mới kết nối Colab LLM"
+                    title="Kiểm tra lại trạng thái hiện tại"
+                  >
+                    ↻
+                  </button>
+                </div>
+
+                <label className="llm-url-field">
+                  <span>Link Colab LLM (/v1)</span>
+                  <input
+                    ref={llmInputRef}
+                    type="text"
+                    inputMode="url"
+                    spellCheck={false}
+                    aria-label="Link Colab LLM"
+                    placeholder="https://...trycloudflare.com/v1"
+                    value={llmUrlInput}
+                    onChange={(event) => setLlmUrlInput(event.target.value)}
+                    disabled={llmSaving}
+                  />
+                </label>
+
+                <div className="llm-settings-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={handleTestLlmUrl}
+                    disabled={llmChecking || llmSaving}
+                  >
+                    {llmChecking ? "Đang kiểm tra…" : "Kiểm tra"}
+                  </button>
+                  <button
+                    type="submit"
+                    className="figma-primary btn-xs"
+                    disabled={llmSaving || llmChecking}
+                  >
+                    {llmSaving ? "Đang áp dụng…" : "Áp dụng"}
+                  </button>
+                  {llmStatus.source === "runtime" && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={handleResetLlmUrl}
+                      disabled={llmSaving || llmChecking}
+                      title="Khôi phục link LLM_BASE_URL mặc định từ .env"
+                    >
+                      Mặc định
+                    </button>
+                  )}
+                </div>
+
+                {llmFeedback && (
+                  <div
+                    className={`llm-feedback is-${llmFeedback.type}`}
+                    role={llmFeedback.type === "error" ? "alert" : "status"}
+                  >
+                    {llmFeedback.text}
+                  </div>
+                )}
+              </form>
+            </div>
+          </details>
           <button type="button" className="figma-logout-btn" onClick={handleLogout}>
             <WorkspaceIcon name="logout" size={17}/>
             <span>Đăng xuất</span>
