@@ -18,6 +18,7 @@ export default function AudioPanel({
   transcribeWarning,
   activeUtteranceId,
   onSelectUtterance,
+  onDeleteUtterance,
   onTranscribeAudio,
   onStartLive,
   onSpeakerChange,
@@ -448,6 +449,18 @@ export default function AudioPanel({
                     <span className="utt-time">
                       {formatTime(utterance.start_time)} – {formatTime(utterance.end_time)}
                     </span>
+                    <button
+                      type="button"
+                      className="utt-delete-btn"
+                      title="Xóa khỏi transcript, không xóa âm thanh gốc"
+                      aria-label={`Xóa lượt ${utterance.utterance_id} khỏi transcript`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onDeleteUtterance?.(utterance.utterance_id);
+                      }}
+                    >
+                      Xóa lượt
+                    </button>
                     <button
                       type="button"
                       className={`play-btn${isPlaying ? " is-playing" : ""}`}

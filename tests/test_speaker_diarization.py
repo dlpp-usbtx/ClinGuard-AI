@@ -1,6 +1,6 @@
 import numpy as np
 
-from speaker_diarization import _cluster_embeddings
+from clinguard.asr.speaker_diarization import _cluster_embeddings
 
 
 def test_cluster_embeddings_only_returns_two_distinct_voice_groups():

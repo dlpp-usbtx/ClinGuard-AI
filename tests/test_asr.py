@@ -6,8 +6,13 @@ import dataclasses
 import numpy as np
 import pytest
 
-import asr
-from asr import ASRError, iter_transcribe_file, segments_to_utterances, transcribe_wav_bytes
+from clinguard.asr import transcriber as asr
+from clinguard.asr.transcriber import (
+    ASRError,
+    iter_transcribe_file,
+    segments_to_utterances,
+    transcribe_wav_bytes,
+)
 
 
 class FakeSegment:
@@ -71,6 +76,14 @@ class TestASRSegments:
 
     def test_empty_segments(self):
         assert list(segments_to_utterances([])) == []
+
+    def test_zero_duration_transcript_segment_is_not_emitted(self):
+        segments = [
+            {"start": 1.0, "end": 1.0, "text": "Câu không có thời lượng."},
+            {"start": 2.0, "end": 2.4, "text": "Câu có âm thanh."},
+        ]
+
+        assert [item.text for item in segments_to_utterances(segments)] == ["Câu có âm thanh."]
 
     def test_iter_transcribe_file_uses_vad_regions_and_offsets_timestamps(self, monkeypatch):
         class FakeModel:
@@ -152,6 +165,13 @@ class TestASRSegments:
 
         assert asr._is_reliable_segment(segment) is False
 
+    def test_zero_duration_segment_is_discarded(self):
+        assert asr._is_reliable_segment({
+            "start": 2.0,
+            "end": 2.0,
+            "text": "Câu không có tiếng.",
+        }) is False
+
     def test_short_hallucinated_word_is_discarded_but_normal_alignment_is_kept(self):
         segment = {
             "text": "Thiên.",
@@ -190,7 +210,7 @@ class TestASRSegments:
         assert "lược bỏ 2 đoạn" in warnings[0]["detail"]
 
     def test_transcribe_file_attaches_diarized_identity_to_all_segments(self, monkeypatch):
-        import speaker_diarization
+        from clinguard.asr import speaker_diarization
 
         monkeypatch.setattr(asr, "_load_model", lambda: object())
         monkeypatch.setattr(asr, "_decode_audio", lambda _path: np.zeros(48000, dtype=np.float32))

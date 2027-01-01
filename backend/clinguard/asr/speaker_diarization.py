@@ -7,7 +7,7 @@ import threading
 
 import numpy as np
 
-from config import settings
+from clinguard.core.config import settings
 
 SAMPLE_RATE = 16000
 _SESSION_LOCK = threading.Lock()

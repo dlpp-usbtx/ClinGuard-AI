@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
-from db import Base
+from clinguard.core.db import Base
 
 # JSONB on PostgreSQL; plain JSON keeps lightweight test doubles working.
 JSON_TYPE = JSON().with_variant(JSONB, "postgresql")

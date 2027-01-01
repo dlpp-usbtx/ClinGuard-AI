@@ -18,15 +18,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
-import asr
-import audit_log
-from models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
-from config import settings
-from db import get_db, ping_db
-from extractor import ExtractorError, extract_medical_record
-from knowledge import KnowledgeBase
-from safety_engine import check_prescription as run_prescription_check
-from schemas import (
+from clinguard.asr import transcriber as asr
+from clinguard.audit import audit_log
+from clinguard.core.models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
+from clinguard.core.config import settings
+from clinguard.core.db import get_db, ping_db
+from clinguard.extraction.extractor import ExtractorError, extract_medical_record
+from clinguard.knowledge.knowledge import KnowledgeBase
+from clinguard.clinical.safety_engine import check_prescription as run_prescription_check
+from clinguard.core.schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
     HealthResponse,
@@ -37,7 +37,7 @@ from schemas import (
     TemplateSummary,
     Utterance,
 )
-from template_engine import (
+from clinguard.extraction.template_engine import (
     get_seed_template,
     get_template_from_db,
     list_seed_templates,

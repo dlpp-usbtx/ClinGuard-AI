@@ -1659,6 +1659,21 @@ code {
   color: var(--muted);
 }
 
+.utt-delete-btn {
+  border: 1px solid var(--warning-border);
+  border-radius: 7px;
+  padding: 3px 7px;
+  color: var(--warning-dark);
+  background: var(--warning-bg);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.utt-delete-btn:hover {
+  background: var(--warning-soft);
+}
+
 .play-btn {
   margin-left: auto;
   width: 28px;

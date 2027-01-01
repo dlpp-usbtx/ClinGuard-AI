@@ -14,10 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-import asr
+from clinguard.asr import transcriber as asr
 import main
-from audit_log import get_chain, verify_chain
-from extractor import ExtractorError
+from clinguard.audit.audit_log import get_chain, verify_chain
+from clinguard.extraction.extractor import ExtractorError
 
 ROOT = Path(__file__).resolve().parents[1]
 DIALOGUE_DIR = ROOT / "tests" / "fixtures" / "dialogues"

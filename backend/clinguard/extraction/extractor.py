@@ -20,8 +20,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-from config import settings
-from schemas import (
+from clinguard.core.config import settings
+from clinguard.core.schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
     GroundedEntity,

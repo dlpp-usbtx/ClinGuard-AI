@@ -399,6 +399,21 @@ export default function App() {
         : item.utterance_id === id
     ) ? { ...item, speaker } : item));
 
+  const handleDeleteUtterance = useCallback((utteranceId) => {
+    if (!utterances.some((item) => item.utterance_id === utteranceId)) return;
+    if (!window.confirm(
+      `Xóa lượt ${utteranceId} khỏi transcript? Audio gốc và bệnh án đã lưu không bị thay đổi.`
+    )) return;
+    extractSeq.current += 1;
+    extractWork.current.pending = null;
+    setUtterances((items) => items.filter((item) => item.utterance_id !== utteranceId));
+    setActiveUtteranceId((current) => current === utteranceId ? null : current);
+    setRecord(null);
+    setSavedRecordId(null);
+    setExtractError(null);
+    setExtracting(false);
+  }, [utterances]);
+
   const selectedTemplateIdRef = useRef(selectedTemplateId);
   selectedTemplateIdRef.current = selectedTemplateId;
 
@@ -941,6 +956,7 @@ export default function App() {
           transcribing={transcribing} transcribeError={transcribeError} transcribeWarning={transcribeWarning}
           sourceLabel={sourceLabel}
           activeUtteranceId={activeUtteranceId} onSelectUtterance={handleSelectUtterance}
+          onDeleteUtterance={handleDeleteUtterance}
           onTranscribeAudio={handleTranscribeAudio}
           onStartLive={beginLiveTranscript} onSpeakerChange={changeSpeaker} />
       </div>

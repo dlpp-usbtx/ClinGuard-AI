@@ -19,9 +19,9 @@ from typing import Any, Dict, Optional, Tuple
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from config import ALLOWED_REASON_CODES, settings
-from models import AuditLog
-from schemas import OverrideLogRequest
+from clinguard.core.config import ALLOWED_REASON_CODES, settings
+from clinguard.core.models import AuditLog
+from clinguard.core.schemas import OverrideLogRequest
 
 
 class OverrideValidationError(ValueError):

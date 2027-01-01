@@ -11,7 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from seed_data import CROSS_ALLERGIES, DRUGS, DRUG_BRANDS, DRUG_INTERACTIONS
+from clinguard.knowledge.seed_data import CROSS_ALLERGIES, DRUGS, DRUG_BRANDS, DRUG_INTERACTIONS
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +153,7 @@ class KnowledgeBase:
         """Load the knowledge schema from PostgreSQL using an open Session."""
         from sqlalchemy import select
 
-        from models import CrossAllergy, Drug, DrugBrand, DrugInteraction
+        from clinguard.core.models import CrossAllergy, Drug, DrugBrand, DrugInteraction
 
         drug_rows = session.scalars(select(Drug)).all()
         drugs = [

@@ -17,10 +17,10 @@ import hashlib
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from clinical_calc import calculate_crcl, calculate_weight_dose
-from config import PEDIATRIC_DOSE_TOLERANCE, RENAL_CRITICAL_RATIO
-from knowledge import KnowledgeBase, normalize_key
-from schemas import (
+from clinguard.clinical.clinical_calc import calculate_crcl, calculate_weight_dose
+from clinguard.core.config import PEDIATRIC_DOSE_TOLERANCE, RENAL_CRITICAL_RATIO
+from clinguard.knowledge.knowledge import KnowledgeBase, normalize_key
+from clinguard.core.schemas import (
     DrugOrderItem,
     PrescriptionCheckRequest,
     PrescriptionCheckResponse,

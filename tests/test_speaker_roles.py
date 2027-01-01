@@ -1,8 +1,8 @@
 import numpy as np
 
-import asr
-from schemas import Utterance
-from speaker_roles import attach_role_suggestions, suggest_roles
+from clinguard.asr import transcriber as asr
+from clinguard.core.schemas import Utterance
+from clinguard.asr.speaker_roles import attach_role_suggestions, suggest_roles
 
 
 def utterance(id, text, speaker_id=None, speaker=None):
@@ -53,7 +53,7 @@ def test_word_boundaries_preserve_timestamps_and_ids():
 
 def test_missing_diarization_does_not_drop_transcript(monkeypatch):
     import dataclasses
-    import speaker_diarization
+    from clinguard.asr import speaker_diarization
 
     items = [utterance("1", "Tôi bị đau đầu từ hôm qua.")]
     monkeypatch.setattr(asr, "settings", dataclasses.replace(

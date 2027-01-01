@@ -9,7 +9,7 @@ import math
 import re
 import unicodedata
 
-from schemas import Utterance
+from clinguard.core.schemas import Utterance
 
 _EXAMPLES = {
     "BS": (

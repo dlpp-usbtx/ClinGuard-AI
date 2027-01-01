@@ -9,9 +9,9 @@ from typing import Any, Iterable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
-from config import settings
-from schemas import Utterance
-from speaker_roles import attach_role_suggestions
+from clinguard.core.config import settings
+from clinguard.core.schemas import Utterance
+from clinguard.asr.speaker_roles import attach_role_suggestions
 
 SAMPLE_RATE = 16000
 _MODEL: Optional[Any] = None
@@ -92,6 +92,8 @@ def segments_to_utterances(
         words = segment.get("words") if isinstance(segment, dict) else getattr(segment, "words", None)
         pieces = _split_words(words, offset_seconds) if words else []
         for part_start, part_end, part_text in pieces or [(start, end, text)]:
+            if round(part_end, 2) <= round(part_start, 2):
+                continue
             counter += 1
             yield Utterance(
                 utterance_id=f"utt_{counter:02d}",
@@ -154,6 +156,15 @@ def _find_speech_regions(audio: np.ndarray) -> list[dict]:
 
 def _is_reliable_segment(segment: Any) -> bool:
     """Reject segments whose Whisper confidence metadata indicates likely hallucination."""
+    try:
+        start = float(_segment_value(segment, "start"))
+        end = float(_segment_value(segment, "end"))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        pass
+    else:
+        if round(end, 2) <= round(start, 2):
+            return False
+
     for key, threshold, reject_when in (
         ("no_speech_prob", 0.6, lambda value, limit: value >= limit),
         ("avg_logprob", -1.0, lambda value, limit: value < limit),
@@ -285,7 +296,7 @@ def transcribe_file(path: str) -> List[Utterance]:
             return []
 
         if settings.asr_speaker_model_path:
-            from speaker_diarization import diarize_regions
+            from clinguard.asr.speaker_diarization import diarize_regions
 
             utterances = [utterance for group, _, _ in groups for utterance in group]
             audio_segments = [
@@ -342,7 +353,7 @@ def iter_transcribe_events(data: bytes) -> Iterator[dict]:
             }
 
         if settings.asr_speaker_model_path and groups:
-            from speaker_diarization import diarize_regions
+            from clinguard.asr.speaker_diarization import diarize_regions
 
             utterances = [utterance for group, _, _ in groups for utterance in group]
             audio_segments = [

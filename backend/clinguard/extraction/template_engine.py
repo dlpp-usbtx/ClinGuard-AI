@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from schemas import AddOnFieldDef, TemplateSummary
-from seed_data import MEDICAL_RECORD_TEMPLATES
+from clinguard.core.schemas import AddOnFieldDef, TemplateSummary
+from clinguard.knowledge.seed_data import MEDICAL_RECORD_TEMPLATES
 
 
 def _to_summary(row: Dict[str, Any]) -> TemplateSummary:
@@ -52,7 +52,7 @@ def get_seed_template(template_id: str) -> Optional[TemplateSummary]:
 def list_templates_from_db(session, include_inactive: bool = False) -> List[TemplateSummary]:
     from sqlalchemy import select
 
-    from models import MedicalRecordTemplate
+    from clinguard.core.models import MedicalRecordTemplate
 
     stmt = select(MedicalRecordTemplate).order_by(MedicalRecordTemplate.template_id)
     if not include_inactive:
@@ -75,7 +75,7 @@ def list_templates_from_db(session, include_inactive: bool = False) -> List[Temp
 def get_template_from_db(session, template_id: str) -> Optional[TemplateSummary]:
     from sqlalchemy import select
 
-    from models import MedicalRecordTemplate
+    from clinguard.core.models import MedicalRecordTemplate
 
     row = session.scalar(
         select(MedicalRecordTemplate).where(MedicalRecordTemplate.template_id == template_id)
