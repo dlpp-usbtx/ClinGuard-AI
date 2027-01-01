@@ -8,7 +8,9 @@ from pydantic import BaseModel, Field
 
 class Utterance(BaseModel):
     utterance_id: str          # VD: "utt_01"
-    speaker: Literal["BS", "BN"]
+    speaker: Optional[Literal["BS", "BN"]] = None  # Chỉ có giá trị sau khi được xác nhận
+    speaker_id: Optional[str] = None  # Định danh giọng trung tính từ diarization, nếu có
+    speaker_suggestion: Optional[Literal["BS", "BN"]] = None  # Gợi ý chưa được xác nhận
     start_time: float          # giây
     end_time: float            # giây
     text: str

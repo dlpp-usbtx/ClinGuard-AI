@@ -20,7 +20,7 @@ from audit_log import get_chain, verify_chain
 from extractor import ExtractorError
 
 ROOT = Path(__file__).resolve().parents[1]
-DIALOGUE_DIR = ROOT / "data" / "sample_dialogues"
+DIALOGUE_DIR = ROOT / "tests" / "fixtures" / "dialogues"
 WAV_HEADER = b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + b"\x00" * 16 + b"data" + (0).to_bytes(4, "little")
 
 
@@ -365,14 +365,29 @@ class TestTranscribe:
         assert response.status_code == 400
         assert "WAV" in response.json()["detail"]
 
-    def test_mock_asr_mode_returns_utterances(self, client, monkeypatch):
+    def test_mock_asr_mode_rejects_canned_transcripts(self, client, monkeypatch):
         monkeypatch.setattr(asr, "settings", dataclasses.replace(asr.settings, asr_mode="mock"))
         response = client.post("/api/transcribe", files={"file": ("audio.wav", WAV_HEADER, "audio/wav")})
+        assert response.status_code == 503
+        assert "chỉ hỗ trợ 'local'" in response.json()["detail"]
+
+    def test_transcribe_returns_unknown_speaker_without_inference(self, client, monkeypatch):
+        monkeypatch.setattr(
+            main.asr,
+            "transcribe_wav_bytes",
+            lambda _data: [
+                asr.Utterance(
+                    utterance_id="utt_01",
+                    speaker=None,
+                    start_time=0,
+                    end_time=1,
+                    text="Xin chào.",
+                )
+            ],
+        )
+        response = client.post("/api/transcribe", files={"file": ("audio.wav", WAV_HEADER, "audio/wav")})
         assert response.status_code == 200, response.text
-        utterances = response.json()
-        assert len(utterances) == 11
-        assert set(utterances[0].keys()) == {"utterance_id", "speaker", "start_time", "end_time", "text"}
-        assert utterances[0]["speaker"] in ("BS", "BN")
+        assert response.json()[0]["speaker"] is None
 
     def test_asr_error_returns_503(self, client, monkeypatch):
         def boom(_data):

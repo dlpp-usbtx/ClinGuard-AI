@@ -8,10 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    fs: {
-      // Needed to import the shared sample dialogues from ../data/sample_dialogues
-      allow: [".."],
-    },
   },
   preview: {
     port: 4173,

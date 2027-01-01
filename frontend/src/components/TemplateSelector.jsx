@@ -31,7 +31,9 @@ export default function TemplateSelector({ templates, value, onChange }) {
             onChange={(event) => onChange(event.target.value)}
             disabled={!list.length}
           >
-            {!list.length && <option value="">Đang tải danh mục mẫu…</option>}
+            <option value="" disabled>
+              {list.length ? "Chọn mẫu bệnh án…" : "Đang tải danh mục mẫu…"}
+            </option>
             {grouped.map(([specialty, items]) => (
               <optgroup key={specialty} label={specialty}>
                 {items.map((template) => (

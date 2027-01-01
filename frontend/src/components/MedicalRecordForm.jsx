@@ -329,7 +329,7 @@ export default function MedicalRecordForm({
             <p>
               {hasUtterances
                 ? "Chọn mẫu bệnh án Bộ Y tế ở trên để trích xuất hội thoại theo đúng cấu trúc mẫu."
-                : "Hãy ghi âm, tải tệp .wav hoặc chọn hội thoại mẫu ở cột bên trái. Hệ thống sẽ tự động trích xuất và neo từng thông tin vào nguyên văn hội thoại."}
+                : "Hãy chọn mẫu bệnh án ở Bước 1, sau đó ghi âm hoặc tải tệp .wav. Hệ thống sẽ trích xuất và neo từng thông tin vào nguyên văn hội thoại."}
             </p>
           </div>
         </div>

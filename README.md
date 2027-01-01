@@ -64,13 +64,21 @@ DATABASE_URL=postgresql+psycopg2://clinguard:clinguard@localhost:5433/clinguard
 Compose công bố PostgreSQL `127.0.0.1:5433` ra host, trong container kết nối qua
 `postgres:5432`.
 
-Demo không cần model:
+Có thể chạy backend không cần LLM để kiểm thử luồng trích xuất giả lập. ASR không có
+chế độ hội thoại mẫu; cần PhoWhisper cục bộ để nhận dạng âm thanh:
 
 ```dotenv
 LLM_MODE=mock
-ASR_MODE=mock
+ASR_MODE=local
+PHOWHISPER_MODEL_DIR=/models/phowhisper
 ALLOW_SEED_FALLBACK=false
 ```
+
+Chọn mẫu bệnh án ở bước đầu trước khi bắt đầu trích xuất. Nhiễu nền có thể khiến VAD
+nối các lượt lời và để ASR diễn giải phần đệm im lặng thành câu; cấu hình mặc định
+tách khoảng nghỉ ngắn hơn, giảm phần đệm và bật bộ lọc silence/hallucination của
+faster-whisper. Các câu có confidence thấp vẫn bị loại; luôn nghe lại âm thanh và
+xác minh transcript trước khi lưu bệnh án.
 
 Chạy model thật:
 
@@ -151,11 +159,42 @@ ASR local cần thư mục CTranslate2 đã chuyển đổi:
 models/phowhisper/
 ├── config.json
 ├── model.bin
+├── tokenizer.json
 └── vocabulary.json
 ```
 
 Checkpoint PhoWhisper Transformers không nhất thiết tương thích trực tiếp; chuyển sang
 CTranslate2 bằng công cụ tương thích checkpoint và benchmark kết quả trước khi dùng.
+
+Ghi âm trực tiếp chạy liên tục; nút dừng ngắt micro ngay và chỉ sau đó mới gửi toàn
+bản ghi cho ASR. Backend dùng VAD để tìm vùng tiếng nói, tách lượt theo khoảng lặng
+(mặc định 600 ms) và giữ timestamp gốc; không còn cắt recorder theo chu kỳ 12 giây.
+VAD không tự xác định speaker hay dấu câu. ASR dùng timestamp theo từ để chia câu
+ở dấu câu hoặc khoảng nghỉ đủ dài, giữ mốc thời gian gốc. Thư mục model cần
+`tokenizer.json` của đúng checkpoint, nếu thiếu backend báo lỗi thay vì tải từ mạng.
+
+Có thể bật diarization cục bộ bằng một WeSpeaker ONNX tương thích, đặt ngoài Git
+(ví dụ `models/speaker/`) và cấu hình `ASR_SPEAKER_MODEL_PATH=/models/speaker/<file>.onnx`
+trong `.env`. Khi chạy backend trực tiếp, cài thêm
+`pip install -r backend/requirements-diarization.txt`; Docker cài dependency này và
+mount thư mục model chỉ đọc. Khi model nhận diện được hai giọng, giao diện cho xác nhận BS/BN một lần
+cho mỗi speaker và áp dụng cho toàn bộ lượt của giọng đó. Nếu không cấu hình model
+hoặc tín hiệu không đủ để tách giọng, speaker ID bị bỏ trống và giao diện giữ xác
+nhận theo từng lượt. Đoạn dưới 0,5 giây không được gán giọng bằng cách lặp âm thanh.
+
+Backend có bộ phân loại văn bản nhỏ chạy cục bộ trong `speaker_roles.py`.
+Mô hình Naive Bayes học từ tập ví dụ tiếng Việt đi kèm và trả
+`speaker_suggestion` (BS, BN hoặc null) như gợi ý chưa xác nhận.
+Khi có nhóm giọng, gợi ý được tổng hợp theo nhóm. Luồng
+`/api/transcribe/stream` gửi gợi ý ban đầu trong lượt lời và gửi cập nhật qua
+sự kiện `role_suggestions` sau khi tách giọng. Trường `speaker` vẫn dành cho
+vai trò đã xác nhận. Giao diện hiện tại chưa hiển thị trường gợi ý hoặc xử lý
+sự kiện cập nhật này. Cần tích hợp giao diện để bác sĩ xem và xác nhận gợi ý.
+Tập ví dụ chưa được đánh giá trên dữ liệu khám thực tế.
+
+Endpoint `/api/transcribe` trả transcript sau khi hoàn tất.
+`/api/transcribe/stream` trả từng lượt khi nhận dạng xong vùng VAD, sau đó
+trả ánh xạ giọng nếu có. Ghi âm trên trình duyệt vẫn gửi tệp khi dừng ghi.
 
 ```bash
 ct2-transformers-converter \

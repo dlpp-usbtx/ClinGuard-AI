@@ -33,8 +33,7 @@ clinguard-ai/
 ├── docker-compose.yml          # Chạy PostgreSQL nội bộ (On-premise) + Backend
 ├── data/
 │   ├── seed_drugs.py           # Script nạp 10 thuốc phổ biến, DDI, dị ứng chéo vào PostgreSQL
-│   ├── guidelines/             # Tài liệu phác đồ Bộ Y tế cho Local RAG
-│   └── sample_dialogues/       # Dữ liệu JSON hội thoại mẫu để test
+│   └── guidelines/             # Tài liệu phác đồ Bộ Y tế cho Local RAG
 ├── backend/
 │   ├── requirements.txt        # fastapi, uvicorn, pydantic, sqlalchemy, psycopg2-binary, faster-whisper
 │   ├── main.py                 # FastAPI entrypoint & CORS cho React Desktop Client
@@ -42,12 +41,14 @@ clinguard-ai/
 │   ├── schemas.py              # Pydantic v2 schemas (Strict typing)
 │   ├── db.py                   # Kết nối PostgreSQL (SQLAlchemy Engine & SessionLocal)
 │   ├── models.py               # ORM models cho schema `knowledge` và `audit`
-│   ├── asr.py                  # faster-whisper + timestamps + diarization
+│   ├── asr.py                  # faster-whisper + VAD utterances and timestamps
+│   ├── speaker_diarization.py  # Optional local WeSpeaker ONNX speaker identities
 │   ├── extractor.py            # MedGemma-4B qua llama.cpp + verify_quotes()
 │   ├── clinical_calc.py        # Tính CrCl (Cockcroft-Gault), liều mg/kg
 │   ├── safety_engine.py        # Guardrail 3 cấp (Dị ứng chéo, DDI, Trùng hoạt chất, Quá liều)
 │   └── audit_log.py            # Append-only PostgreSQL + hash-chaining (SHA-256)
 ├── tests/
+│   ├── fixtures/dialogues/     # Fixture hội thoại chỉ dùng trong kiểm thử
 │   ├── test_clinical_calc.py   # Pytest cho công thức y khoa
 │   ├── test_safety_engine.py   # Pytest cho 3 ca: Nhi, Suy thận, Dị ứng Penicillin
 │   └── test_verify_quotes.py   # Pytest chống bịa đặt bằng chứng
@@ -80,7 +81,8 @@ from pydantic import BaseModel, Field
 
 class Utterance(BaseModel):
     utterance_id: str          # VD: "utt_01"
-    speaker: Literal["BS", "BN"]
+    speaker: Optional[Literal["BS", "BN"]] = None
+    speaker_id: Optional[str] = None
     start_time: float          # giây
     end_time: float            # giây
     text: str
@@ -209,7 +211,7 @@ Chạy 5 luật độc lập theo thứ tự:
 
 | Method | Path | Input | Output | Mô tả |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/transcribe` | `UploadFile (.wav)` | `List[Utterance]` | Chạy PhoWhisper/CTranslate2 cục bộ |
+| `POST` | `/api/transcribe` | `UploadFile (.wav)` | `List[Utterance]` | PhoWhisper/CTranslate2 + VAD; diarization tùy chọn |
 | `POST` | `/api/extract` | `List[Utterance]` | `ExtractedSOAP` | Gọi Local LLM + `verify_quotes()` |
 | `POST` | `/api/check-prescription` | `PrescriptionCheckRequest` | `PrescriptionCheckResponse` | Tính $CrCl$ + chạy 5 luật Guardrail |
 | `POST` | `/api/override-log` | `OverrideLogRequest` | `{ "status": "logged", "entry_hash": "..." }` | Validate độ dài lý do & lưu vào `audit.audit_logs` |

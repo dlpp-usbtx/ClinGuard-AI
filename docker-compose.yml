@@ -74,12 +74,16 @@ services:
       ASR_DEVICE: ${ASR_DEVICE:-cpu}
       ASR_COMPUTE_TYPE: ${ASR_COMPUTE_TYPE:-int8}
       ASR_LANGUAGE: ${ASR_LANGUAGE:-vi}
+      ASR_VAD_MIN_SILENCE_MS: ${ASR_VAD_MIN_SILENCE_MS:-300}
+      ASR_SPEAKER_MODEL_PATH: ${ASR_SPEAKER_MODEL_PATH:-}
+      ASR_SPEAKER_DISTANCE: ${ASR_SPEAKER_DISTANCE:-0.35}
       ALLOW_SEED_FALLBACK: "false"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - ${PHOWHISPER_MODELS_DIR:-./models/phowhisper}:/models/phowhisper:ro
+      - ${SPEAKER_MODELS_DIR:-./models/speaker}:/models/speaker:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

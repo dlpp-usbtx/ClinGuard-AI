@@ -22,7 +22,7 @@ from schemas import ExtractRequest, Utterance
 from template_engine import get_seed_template
 
 ROOT = Path(__file__).resolve().parents[1]
-DIALOGUE_DIR = ROOT / "data" / "sample_dialogues"
+DIALOGUE_DIR = ROOT / "tests" / "fixtures" / "dialogues"
 
 
 def load_dialogue(filename: str):

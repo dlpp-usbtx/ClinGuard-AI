@@ -138,7 +138,7 @@ QUY TẮC BẮT BUỘC:
 4. demographics: age (số nguyên tuổi), sex ("M" hoặc "F"), weight_kg (kg), serum_creatinine_mg_dl (mg/dL). Thiếu thông tin nào thì để null cho thông tin đó.
 5. specialty_fields phải có ĐỦ các khóa sau, mỗi khóa là một thực thể hoặc null: {specialty_keys}.
 6. Không thêm khóa ngoài danh sách trên. Chỉ trả về DUY NHẤT một đối tượng JSON hợp lệ, không giải thích, không đánh dấu code fence.
-7. Đọc cả câu hỏi và câu trả lời kế tiếp. Tiền sử bệnh và thuốc đang dùng có thể được nêu trong cùng một lượt lời. Ghi riêng từng bệnh hoặc thuốc vào danh sách tương ứng, giữ liều và tần suất nếu được nói rõ. Phân biệt thuốc đang dùng với thuốc đã ngừng, thuốc dự kiến kê và thuốc của người nhà. Không biến câu hỏi hoặc phủ định thành thông tin dương tính.
+7. Đọc cả câu hỏi và câu trả lời kế tiếp. Tiền sử bệnh và thuốc đang dùng có thể được nêu trong cùng một lượt lời. Ghi riêng từng bệnh hoặc thuốc vào danh sách tương ứng, giữ liều và tần suất nếu được nói rõ. Phân biệt thuốc đang dùng với thuốc đã ngừng, thuốc dự kiến kê và thuốc của người nhà. Không biến câu hỏi hoặc phủ định thành thông tin dương tính. Nếu vai trò người nói chưa xác định, không suy đoán vai trò chỉ từ nhãn; chỉ ghi nhận dữ kiện khi nội dung lời nói tự nó đủ rõ.
 8. Ví dụ, câu "Tôi có tăng huyết áp 5 năm, đang uống Amlodipine 5mg mỗi sáng" có một phần tử trong past_medical_history và một phần tử trong current_meds. Mỗi phần tử có value, quote nguyên văn và utterance_id của chính câu đó.
 
 Cấu trúc JSON bắt buộc:
@@ -163,7 +163,12 @@ def build_user_prompt(template: TemplateSummary, utterances: Sequence[Utterance]
         "",
     ]
     for u in utterances:
-        lines.append(f'[{u.utterance_id}] {u.speaker} ({u.start_time:.1f}s–{u.end_time:.1f}s): "{u.text}"')
+        speaker = {
+            "BS": "BS (Bác sĩ)",
+            "BN": "BN (Bệnh nhân)",
+            None: "Người nói chưa xác định",
+        }[u.speaker]
+        lines.append(f'[{u.utterance_id}] {speaker} ({u.start_time:.1f}s–{u.end_time:.1f}s): "{u.text}"')
     lines.append("")
     lines.append(
         "Hãy trích xuất bệnh án theo đúng mẫu Bộ Y tế đã chỉ định và trả về JSON duy nhất."

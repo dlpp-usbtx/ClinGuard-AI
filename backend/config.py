@@ -97,7 +97,7 @@ class Settings:
     allow_remote_llm: bool = field(default_factory=lambda: _env_bool("ALLOW_REMOTE_LLM", False))
 
     # --- Local ASR (PhoWhisper via faster-whisper/CTranslate2) ----------------
-    # "local" -> PhoWhisper CTranslate2 model; "mock" -> canned sample dialogue
+    # "local" -> PhoWhisper CTranslate2 model
     asr_mode: str = field(default_factory=lambda: os.getenv("ASR_MODE", "local").strip().lower())
     phowhisper_model_dir: str = field(
         default_factory=lambda: os.getenv(
@@ -109,7 +109,9 @@ class Settings:
     asr_compute_type: str = field(default_factory=lambda: os.getenv("ASR_COMPUTE_TYPE", os.getenv("WHISPER_COMPUTE_TYPE", "int8")))
     asr_language: str = field(default_factory=lambda: os.getenv("ASR_LANGUAGE", os.getenv("WHISPER_LANGUAGE", "vi")))
     asr_beam_size: int = field(default_factory=lambda: _env_int("ASR_BEAM_SIZE", _env_int("WHISPER_BEAM_SIZE", 5)))
-    asr_pause_threshold: float = field(default_factory=lambda: _env_float("ASR_PAUSE_THRESHOLD", 0.8))
+    asr_vad_min_silence_ms: int = field(default_factory=lambda: _env_int("ASR_VAD_MIN_SILENCE_MS", 300))
+    asr_speaker_model_path: str = field(default_factory=lambda: os.getenv("ASR_SPEAKER_MODEL_PATH", "").strip())
+    asr_speaker_distance: float = field(default_factory=lambda: _env_float("ASR_SPEAKER_DISTANCE", 0.35))
     max_audio_mb: int = field(default_factory=lambda: _env_int("MAX_AUDIO_MB", 100))
 
     # --- Audit trail --------------------------------------------------------
