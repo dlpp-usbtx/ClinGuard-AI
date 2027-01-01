@@ -38,7 +38,7 @@ import {
   listRecords,
   listQueue,
   searchGuidelines,
-  transcribeAudio,
+  transcribeAudioStream,
 } from "./api/client.js";
 import { buildOrderPayloads, isRowComplete } from "./utils/prescription.js";
 import { calculateBmi } from "./utils/anthropometrics.js";
@@ -176,7 +176,9 @@ export default function App() {
   const [patientPickerOpen, setPatientPickerOpen] = useState(false);
   const patientPickerButton = useRef(null);
   const sessionPatientRef = useRef(null);
+  const liveGeneration = useRef(0);
   const setSessionPatient = useCallback((patient) => {
+    if (sessionPatientRef.current?.id !== patient?.id) liveGeneration.current += 1;
     sessionPatientRef.current = patient;
     setSessionPatientState(patient);
   }, []);
@@ -252,6 +254,7 @@ export default function App() {
   const [sourceLabel, setSourceLabel] = useState("");
   const [transcribing, setTranscribing] = useState(false);
   const [transcribeError, setTranscribeError] = useState(null);
+  const [transcribeWarning, setTranscribeWarning] = useState(null);
 
   // --- Extraction ------------------------------------------------------------
   const [record, setRecord] = useState(null);
@@ -260,7 +263,6 @@ export default function App() {
   const [extractAttempt, setExtractAttempt] = useState(0);
   const extractSeq = useRef(0);
   const extractWork = useRef({ template: null, pending: null, running: false });
-  const liveGeneration = useRef(0);
 
   // --- Evidence focus --------------------------------------------------------
   const [activeUtteranceId, setActiveUtteranceId] = useState(null);
@@ -315,7 +317,6 @@ export default function App() {
         const items = Array.isArray(list) ? list : [];
         setTemplates(items);
         setTemplatesError(null);
-        setSelectedTemplateId((previous) => previous || items[0]?.template_id || null);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -353,7 +354,6 @@ export default function App() {
 
   // --- Reset patient-specific state when a new dialogue / audio arrives -----
   const resetForNewPatient = useCallback(() => {
-    liveGeneration.current += 1;
     extractSeq.current += 1;
     extractWork.current.pending = null;
     setSavedRecord(null);
@@ -372,39 +372,37 @@ export default function App() {
     setModal({ open: false, alertId: null });
     setActiveUtteranceId(null);
     setSourceLabel("");
+    setTranscribeWarning(null);
   }, []);
-
-  const handleLoadSample = useCallback(
-    (dialogue) => {
-      if (!dialogue) return;
-      setTranscribeError(null);
-      replaceAudioUrl(null);
-      resetForNewPatient();
-      setSourceLabel(`Hội thoại mẫu: ${dialogue.title}`);
-      setUtterances(dialogue.utterances);
-      setSelectedTemplateId(dialogue.suggested_template_id);
-      setExtractAttempt((count) => count + 1);
-    },
-    [replaceAudioUrl, resetForNewPatient]
-  );
 
   const handleTranscribeAudio = useCallback(
     async (blob, filename) => {
       setTranscribing(true);
       setTranscribeError(null);
+      resetForNewPatient();
+      setUtterances([]);
+      setSourceLabel(`Âm thanh xử lý cục bộ • ${filename}`);
       try {
-        const list = await transcribeAudio(blob, filename);
-        resetForNewPatient();
-        setUtterances(Array.isArray(list) ? list : []);
-        setSourceLabel(`Âm thanh xử lý cục bộ • ${filename}`);
-        try {
-          replaceAudioUrl(URL.createObjectURL(blob));
-        } catch {
-          replaceAudioUrl(null);
-        }
+        replaceAudioUrl(URL.createObjectURL(blob));
+      } catch {
+        replaceAudioUrl(null);
+      }
+      try {
+        await transcribeAudioStream(blob, filename, {
+          onUtterance: (utterance) => {
+            setUtterances((previous) => [...previous, utterance]);
+          },
+          onWarning: (detail) => setTranscribeWarning(detail),
+          onSpeakerMapping: (assignments) => {
+            setUtterances((previous) => previous.map((utterance) => ({
+              ...utterance,
+              speaker_id: assignments[utterance.utterance_id] || utterance.speaker_id,
+            })));
+          },
+        });
         setExtractAttempt((count) => count + 1);
       } catch (error) {
-        setTranscribeError(extractErrorMessage(error));
+        setTranscribeError(error instanceof Error ? error.message : extractErrorMessage(error));
       } finally {
         setTranscribing(false);
       }
@@ -420,8 +418,25 @@ export default function App() {
     setSourceLabel("Ghi âm hội thoại");
   }, [resetForNewPatient, replaceAudioUrl]);
 
-  const changeSpeaker = (id, speaker) => setUtterances((items) =>
-    items.map((item) => item.utterance_id === id ? { ...item, speaker } : item));
+  const changeSpeaker = (id, speaker, speakerId = null) => setUtterances((items) =>
+    items.map((item) => (speakerId ? item.speaker_id === speakerId : item.utterance_id === id)
+      ? { ...item, speaker }
+      : item));
+
+  const handleDeleteUtterance = useCallback((utteranceId) => {
+    if (!utterances.some((item) => item.utterance_id === utteranceId)) return;
+    if (!window.confirm(
+      `Xóa lượt ${utteranceId} khỏi transcript? Audio gốc và bệnh án đã lưu không bị thay đổi.`
+    )) return;
+    extractSeq.current += 1;
+    extractWork.current.pending = null;
+    setUtterances((items) => items.filter((item) => item.utterance_id !== utteranceId));
+    setActiveUtteranceId((current) => current === utteranceId ? null : current);
+    setRecord(null);
+    setSavedRecord(null);
+    setExtractError(null);
+    setExtracting(false);
+  }, [utterances]);
 
   const selectedTemplateIdRef = useRef(selectedTemplateId);
   selectedTemplateIdRef.current = selectedTemplateId;
@@ -447,7 +462,7 @@ export default function App() {
       setExtracting(false);
       return undefined;
     }
-    const seq = extractSeq.current;
+    const seq = ++extractSeq.current;
     const drain = async () => {
       if (work.running) return;
       work.running = true;
@@ -1000,17 +1015,25 @@ export default function App() {
       <div className="workspace-steps" aria-label="Các bước phiên khám">
         {steps.map((label, index) => <button type="button" key={label} aria-current={sessionStep === index + 1 ? "step" : undefined}
           className={sessionStep === index + 1 ? "current" : sessionStep > index + 1 ? "completed" : ""}
+          disabled={index > 0 && !selectedTemplateId}
           onClick={() => setSessionStep(index + 1)}><span>{sessionStep > index + 1 ? "✓" : index + 1}</span>{label}</button>)}
       </div>
       <div className="workspace-step-content" hidden={sessionStep !== 1}>
+        <TemplateSelector templates={templates} value={selectedTemplateId || ""} onChange={handleTemplateChange} />
+        {!selectedTemplateId && (
+          <div className="action-hint action-hint-warn" role="status">
+            Chọn mẫu bệnh án trước khi trích xuất nội dung hội thoại.
+          </div>
+        )}
         <AudioPanel utterances={utterances} audioUrl={audioUrl} record={record} template={selectedTemplate}
-          transcribing={transcribing} transcribeError={transcribeError} sourceLabel={sourceLabel}
+          transcribing={transcribing} transcribeError={transcribeError} transcribeWarning={transcribeWarning}
+          sourceLabel={sourceLabel}
           activeUtteranceId={activeUtteranceId} onSelectUtterance={handleSelectUtterance}
-          onLoadSample={handleLoadSample} onTranscribeAudio={handleTranscribeAudio}
+          onDeleteUtterance={handleDeleteUtterance}
+          onTranscribeAudio={handleTranscribeAudio}
           onStartLive={beginLiveTranscript} onSpeakerChange={changeSpeaker} />
       </div>
       <div className="workspace-step-content" hidden={sessionStep !== 2}>
-        <TemplateSelector templates={templates} value={selectedTemplateId || ""} onChange={handleTemplateChange} />
         <MedicalRecordForm record={record} template={selectedTemplate} extracting={extracting} extractError={extractError}
           hasUtterances={utterances.length > 0} onRetry={handleRetryExtract} onChange={setRecord}
           onFocusUtterance={(id) => { handleSelectUtterance(id); setSessionStep(1); }} activeUtteranceId={activeUtteranceId} />

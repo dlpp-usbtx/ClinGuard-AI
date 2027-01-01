@@ -24,13 +24,13 @@ from sqlalchemy.orm import sessionmaker
 
 import main
 import seed_drugs
-from audit_log import get_chain, record_override, verify_chain
+from clinguard.audit.audit_log import get_chain, record_override, verify_chain
 from conftest import make_allergy, make_current_med, make_order, make_patient, make_request
-from extractor import extract_medical_record
-from knowledge import KnowledgeBase
-from safety_engine import check_prescription
-from schemas import ExtractRequest, OverrideLogRequest, Utterance
-from template_engine import get_template_from_db, list_templates_from_db
+from clinguard.extraction.extractor import extract_medical_record
+from clinguard.knowledge.knowledge import KnowledgeBase
+from clinguard.clinical.safety_engine import check_prescription
+from clinguard.core.schemas import ExtractRequest, OverrideLogRequest, Utterance
+from clinguard.extraction.template_engine import get_template_from_db, list_templates_from_db
 
 PG_URL = os.getenv("CLINGUARD_TEST_PG_URL")
 pytestmark = pytest.mark.skipif(not PG_URL, reason="CLINGUARD_TEST_PG_URL not set")

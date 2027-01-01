@@ -5,7 +5,7 @@ import unicodedata
 
 import pytest
 
-from extractor import (
+from clinguard.extraction.extractor import (
     ExtractorError,
     is_local_endpoint,
     normalize_quote_text,
@@ -13,7 +13,7 @@ from extractor import (
     verify_grounded_entity,
     verify_quotes,
 )
-from schemas import (
+from clinguard.core.schemas import (
     ExtractedMedicalRecord,
     GroundedEntity,
     PatientDemographics,

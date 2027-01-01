@@ -26,11 +26,11 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.dialects.postgresql import insert as pg_insert  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
 
-import db as db_module  # noqa: E402
 from appointments import CLINIC_TIME_ZONE  # noqa: E402
-from models import (  # noqa: E402
-    Appointment,
+from clinguard.core import db as db_module  # noqa: E402
+from clinguard.core.models import (  # noqa: E402
     AuditLog,
+    Appointment,
     ClinicalRecord,
     CrossAllergy,
     Drug,
@@ -41,7 +41,7 @@ from models import (  # noqa: E402
     Prescription,
     QueueTicket,
 )
-from seed_data import (  # noqa: E402
+from clinguard.knowledge.seed_data import (  # noqa: E402
     CROSS_ALLERGIES,
     DRUGS,
     DRUG_BRANDS,

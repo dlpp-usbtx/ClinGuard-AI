@@ -14,7 +14,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/requirements-diarization.txt backend/requirements-diarization.txt
+RUN pip install --no-cache-dir \
+    -r backend/requirements.txt \
+    -r backend/requirements-diarization.txt
 
 COPY backend ./backend
 COPY data ./data

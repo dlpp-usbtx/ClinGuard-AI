@@ -1,8 +1,8 @@
 import json
 
-from extractor import extract_medical_record
-from schemas import ExtractRequest, Utterance
-from template_engine import get_seed_template
+from clinguard.extraction.extractor import extract_medical_record
+from clinguard.core.schemas import ExtractRequest, Utterance
+from clinguard.extraction.template_engine import get_seed_template
 
 
 def request_for(lines):

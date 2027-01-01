@@ -16,7 +16,7 @@ không gọi dịch vụ đám mây.
   quy của Bộ Y tế. Khi triển khai thật, hãy thay thế bằng bản phác đồ chính thức do
   bệnh viện/cơ quan chuyên môn phê duyệt.
 - Các tài liệu này **không được dùng làm nguồn tính toán**. Mọi phép tính liều, CrCl,
-  tương tác thuốc trong ClinGuard AI do `backend/clinical_calc.py` và
-  `backend/safety_engine.py` (Python thuần, có unit test) thực hiện; LLM chỉ trích
+  tương tác thuốc trong ClinGuard AI do `backend/clinguard/clinical/clinical_calc.py` và
+  `backend/clinguard/clinical/safety_engine.py` (Python thuần, có unit test) thực hiện; LLM chỉ trích
   xuất văn bản có neo bằng chứng.
 - Không đưa bất kỳ thông tin định danh bệnh nhân nào vào tài liệu RAG.

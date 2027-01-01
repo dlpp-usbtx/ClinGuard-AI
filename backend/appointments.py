@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from db import get_db
-from models import Appointment, Patient
+from clinguard.core.db import get_db
+from clinguard.core.models import Appointment, Patient
 
 CLINIC_TIME_ZONE = timezone(timedelta(hours=7))
 router = APIRouter(prefix="/api/appointments", tags=["appointments"])

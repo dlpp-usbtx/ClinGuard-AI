@@ -6,7 +6,7 @@ import hashlib
 import pytest
 from sqlalchemy import text
 
-from audit_log import (
+from clinguard.audit.audit_log import (
     OverrideValidationError,
     canonical_json,
     compute_entry_hash,
@@ -15,8 +15,8 @@ from audit_log import (
     validate_override_request,
     verify_chain,
 )
-from config import settings
-from schemas import OverrideLogRequest
+from clinguard.core.config import settings
+from clinguard.core.schemas import OverrideLogRequest
 
 LONG_JUSTIFICATION = "Bệnh nhân đã dung nạp thuốc trước đây, theo dõi sát bệnh viện."
 

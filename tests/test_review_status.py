@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import main
-from models import ClinicalRecord, Patient, Prescription
+from clinguard.core.models import ClinicalRecord, Patient, Prescription
 
 
 def test_review_status_persists_and_rejects_invalid_changes():

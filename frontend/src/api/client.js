@@ -54,6 +54,65 @@ export async function transcribeAudio(wavBlob, filename = "recording.wav") {
   return data;
 }
 
+export async function transcribeAudioStream(
+  wavBlob,
+  filename = "recording.wav",
+  { onUtterance, onSpeakerMapping, onWarning } = {},
+) {
+  const form = new FormData();
+  form.append("file", wavBlob, filename);
+  const response = await fetch(`${API_BASE_URL}/api/transcribe/stream`, {
+    method: "POST",
+    body: form,
+  });
+  if (!response.ok) {
+    let detail = `Lỗi máy chủ (HTTP ${response.status}).`;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // Keep the HTTP status message when the server does not return JSON.
+    }
+    throw new Error(detail);
+  }
+  if (!response.body) {
+    throw new Error("Backend không hỗ trợ truyền transcript dạng streaming.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let completed = false;
+  const handleFrame = (frame) => {
+    const dataLine = frame.split(/\r?\n/).find((line) => line.startsWith("data:"));
+    if (!dataLine) return;
+    const event = JSON.parse(dataLine.slice(5).trim());
+    if (event.type === "utterance") onUtterance?.(event.utterance);
+    if (event.type === "speaker_mapping") onSpeakerMapping?.(event.assignments || {});
+    if (event.type === "warning") onWarning?.(event.detail || "Một số đoạn ASR cần được nghe lại.");
+    if (event.type === "error") throw new Error(event.detail || "Lỗi ASR không xác định.");
+    if (event.type === "complete") completed = true;
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        handleFrame(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf("\n\n");
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) handleFrame(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+  if (!completed) throw new Error("Luồng ASR kết thúc trước khi transcript hoàn tất.");
+}
+
 export async function extractMedicalRecord(templateId, utterances) {
   const { data } = await api.post("/api/extract", {
     template_id: templateId,

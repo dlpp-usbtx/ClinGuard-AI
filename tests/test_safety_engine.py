@@ -8,13 +8,13 @@ from __future__ import annotations
 import pytest
 from conftest import make_allergy, make_current_med, make_order, make_patient, make_request
 
-from knowledge import KnowledgeBase
-from safety_engine import (
+from clinguard.knowledge.knowledge import KnowledgeBase
+from clinguard.clinical.safety_engine import (
     check_prescription,
     check_weight_dose,
     resolve_order,
 )
-from schemas import PatientDemographics
+from clinguard.core.schemas import PatientDemographics
 
 
 def by_rule(response, rule_type):
