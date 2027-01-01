@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { DRUG_BRANDS, findGenericForBrand } from "../data/drugCatalog.js";
-import { REASON_CODES, RULE_TYPE_LABELS, SEVERITY_META } from "../data/constants.js";
+import { RULE_TYPE_LABELS, SEVERITY_META } from "../data/constants.js";
 import { formatNumber, truncateHash } from "../utils/text.js";
 import { buildOrderPayloads, isRowComplete, newOrderRow } from "../utils/prescription.js";
 
@@ -15,10 +15,6 @@ function missingCrclInputs(demographics) {
     missing.push("creatinin");
   }
   return missing;
-}
-
-function reasonLabel(code) {
-  return REASON_CODES.find((item) => item.code === code)?.label || code;
 }
 
 /**
@@ -37,8 +33,7 @@ export default function PrescriptionForm({
   handled,
   onOpenAlert,
   onPrintClick,
-  doctorId,
-  sessionId,
+  hasPatient = true,
 }) {
   const payloadOrders = useMemo(() => buildOrderPayloads(orders), [orders]);
   const alerts = useMemo(() => {
@@ -88,6 +83,8 @@ export default function PrescriptionForm({
     statusCaption = `Còn ${unhandledCritical.length} cảnh báo ĐỎ chưa ghi đè — cần lý do chuyên môn + xác nhận lần 2 trước khi in.`;
   } else if (unhandled.length > 0) {
     statusCaption = `Còn ${unhandled.length} cảnh báo chưa xử lý — bấm để xem & xác nhận trước khi in.`;
+  } else if (!hasPatient) {
+    statusCaption = "Chưa chọn bệnh nhân — chọn hoặc tạo bệnh nhân để lưu và in đơn thuốc.";
   } else if (alerts.length > 0) {
     statusCaption = "Đã xử lý toàn bộ cảnh báo — sẵn sàng in đơn.";
   } else if (checkResult?.review_notes?.length) {
@@ -367,7 +364,7 @@ export default function PrescriptionForm({
         {/* Hành động in */}
         <div className="rx-footer">
           <div className="rx-footer-status">
-            <span className={`rx-footer-dot${canPrintNow ? " is-ok" : unhandledCritical.length > 0 ? " is-danger" : " is-warn"}`} />
+            <span className={`rx-footer-dot${canPrintNow && hasPatient ? " is-ok" : unhandledCritical.length > 0 ? " is-danger" : " is-warn"}`} />
             <span>{statusCaption}</span>
           </div>
           <button
@@ -380,93 +377,6 @@ export default function PrescriptionForm({
           </button>
         </div>
       </div>
-
-      {/* Bản in (chỉ hiện khi in — @media print) */}
-      {checkResult && hasValidOrders && (
-        <div className="print-sheet" aria-hidden="true">
-          <div className="print-head">
-            <div>
-              <h1>ĐƠN THUỐC</h1>
-              <p>ClinGuard AI — Bệnh án {record?.template_name || "Bộ Y tế"}</p>
-            </div>
-            <div className="print-meta">
-              <p>Mã bác sĩ: {doctorId || "—"}</p>
-              <p>Phiên: {sessionId}</p>
-              <p>Ngày in: {new Date().toLocaleString("vi-VN")}</p>
-            </div>
-          </div>
-
-          <div className="print-patient">
-            <p>
-              <strong>Tuổi:</strong> {demographics.age ?? "—"} &nbsp;•&nbsp;
-              <strong>Giới tính:</strong>{" "}
-              {demographics.sex === "M" ? "Nam" : demographics.sex === "F" ? "Nữ" : "—"} &nbsp;•&nbsp;
-              <strong>Cân nặng:</strong> {demographics.weight_kg ?? "—"} kg &nbsp;•&nbsp;
-              <strong>Creatinin:</strong> {demographics.serum_creatinine_mg_dl ?? "—"} mg/dL &nbsp;•&nbsp;
-              <strong>CrCl:</strong> {crcl !== null && crcl !== undefined ? `${formatNumber(crcl, 2)} mL/phút` : "—"}
-            </p>
-            <p>
-              <strong>Chẩn đoán ICD-10:</strong>{" "}
-              {(record?.suggested_icd10 || []).join(", ") || "—"}
-            </p>
-            <p>
-              <strong>Dị ứng:</strong> {allergies.map((item) => item.value).join(", ") || "Không ghi nhận"}
-            </p>
-          </div>
-
-          <table className="print-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Biệt dược</th>
-                <th>Hoạt chất</th>
-                <th>Tổng liều/ngày</th>
-                <th>Lần/ngày</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payloadOrders.map((order, index) => (
-                <tr key={index}>
-                  <td>{index + 1}</td>
-                  <td>{order.brand_name}</td>
-                  <td>{order.generic_name}</td>
-                  <td>{formatNumber(order.dose_mg_per_day, 2)} mg</td>
-                  <td>{order.frequency_per_day}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {alerts.filter((alert) => handled[alert.alert_id]?.type === "override").length > 0 && (
-            <div className="print-overrides">
-              <h2>Ghi đè cảnh báo đã ghi nhật ký kiểm toán</h2>
-              {alerts
-                .filter((alert) => handled[alert.alert_id]?.type === "override")
-                .map((alert) => {
-                  const entry = handled[alert.alert_id];
-                  return (
-                    <p key={alert.alert_id}>
-                      [{SEVERITY_META[alert.severity].label}] {RULE_TYPE_LABELS[alert.rule_type] || alert.rule_type} (
-                      {alert.alert_id}) — {reasonLabel(entry.reasonCode)}: {entry.justificationText} (hash:{" "}
-                      {entry.entryHash})
-                    </p>
-                  );
-                })}
-            </div>
-          )}
-
-          <div className="print-sign">
-            <div>
-              <p>Bác sĩ kê đơn</p>
-              <p className="print-sign-space">(Ký, ghi rõ họ tên)</p>
-            </div>
-            <div className="print-disclaimer">
-              Bản in hỗ trợ từ ClinGuard AI (offline). Bác sĩ chịu trách nhiệm rà soát và ký xác nhận
-              trước khi sử dụng.
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 # 29 mẫu bệnh án chuẩn Bộ Y tế — Cơ chế ánh xạ của ClinGuard AI
 
 > Tài liệu tham chiếu cho Local RAG & đối chiếu kỹ thuật. Bản đồ dưới đây phản ánh
-> đúng dữ liệu seed trong `backend/seed_data.py` (bảng `knowledge.medical_record_templates`).
+> đúng dữ liệu seed trong `backend/clinguard/knowledge/seed_data.py` (bảng `knowledge.medical_record_templates`).
 
 ## 1. Kiến trúc: 1 Lõi chung + Các mục đặc thù
 

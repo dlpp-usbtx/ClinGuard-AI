@@ -33,21 +33,19 @@ clinguard-ai/
 ├── docker-compose.yml          # Chạy PostgreSQL nội bộ (On-premise) + Backend
 ├── data/
 │   ├── seed_drugs.py           # Script nạp 10 thuốc phổ biến, DDI, dị ứng chéo vào PostgreSQL
-│   ├── guidelines/             # Tài liệu phác đồ Bộ Y tế cho Local RAG
-│   └── sample_dialogues/       # Dữ liệu JSON hội thoại mẫu để test
+│   └── guidelines/             # Tài liệu phác đồ Bộ Y tế cho Local RAG
 ├── backend/
 │   ├── requirements.txt        # fastapi, uvicorn, pydantic, sqlalchemy, psycopg2-binary, faster-whisper
 │   ├── main.py                 # FastAPI entrypoint & CORS cho React Desktop Client
-│   ├── config.py               # DATABASE_URL (PostgreSQL), đường dẫn local model, ngưỡng an toàn
-│   ├── schemas.py              # Pydantic v2 schemas (Strict typing)
-│   ├── db.py                   # Kết nối PostgreSQL (SQLAlchemy Engine & SessionLocal)
-│   ├── models.py               # ORM models cho schema `knowledge` và `audit`
-│   ├── asr.py                  # faster-whisper + timestamps + diarization
-│   ├── extractor.py            # MedGemma-4B qua llama.cpp + verify_quotes()
-│   ├── clinical_calc.py        # Tính CrCl (Cockcroft-Gault), liều mg/kg
-│   ├── safety_engine.py        # Guardrail 3 cấp (Dị ứng chéo, DDI, Trùng hoạt chất, Quá liều)
-│   └── audit_log.py            # Append-only PostgreSQL + hash-chaining (SHA-256)
+│   └── clinguard/
+│       ├── core/               # config, schemas, db, models
+│       ├── asr/                # transcriber, speaker diarization and role suggestions
+│       ├── clinical/           # deterministic calculations and safety engine
+│       ├── extraction/         # extractor and template engine
+│       ├── knowledge/          # static clinical knowledge and seed data
+│       └── audit/              # append-only audit log and hash chain
 ├── tests/
+│   ├── fixtures/dialogues/     # Fixture hội thoại chỉ dùng trong kiểm thử
 │   ├── test_clinical_calc.py   # Pytest cho công thức y khoa
 │   ├── test_safety_engine.py   # Pytest cho 3 ca: Nhi, Suy thận, Dị ứng Penicillin
 │   └── test_verify_quotes.py   # Pytest chống bịa đặt bằng chứng
@@ -70,7 +68,7 @@ clinguard-ai/
 
 ---
 
-## 3. Data Schemas (Pydantic Contracts — `backend/schemas.py`)
+## 3. Data Schemas (Pydantic Contracts — `backend/clinguard/core/schemas.py`)
 
 Agent cần định nghĩa chính xác các schema sau:
 
@@ -80,7 +78,8 @@ from pydantic import BaseModel, Field
 
 class Utterance(BaseModel):
     utterance_id: str          # VD: "utt_01"
-    speaker: Literal["BS", "BN"]
+    speaker: Optional[Literal["BS", "BN"]] = None
+    speaker_id: Optional[str] = None
     start_time: float          # giây
     end_time: float            # giây
     text: str
@@ -152,7 +151,7 @@ class OverrideLogRequest(BaseModel):
 
 ---
 
-## 4. Đặc tả Database PostgreSQL (`backend/models.py`)
+## 4. Đặc tả Database PostgreSQL (`backend/clinguard/core/models.py`)
 
 Sử dụng 1 instance **PostgreSQL** nội bộ (On-premise) chia làm 2 schema rõ ràng để phân quyền bảo mật:
 
@@ -175,19 +174,19 @@ Sử dụng 1 instance **PostgreSQL** nội bộ (On-premise) chia làm 2 schema
 
 ## 5. Đặc tả Logic Lõi (Core Algorithms)
 
-### 5.1. Kiểm tra bằng chứng (`backend/extractor.py`)
+### 5.1. Kiểm tra bằng chứng (`backend/clinguard/extraction/extractor.py`)
 - Hàm `verify_quotes(record: ExtractedMedicalRecord, utterances: List[Utterance]) -> ExtractedMedicalRecord`:
   - Chuẩn hóa chữ thường, bỏ khoảng trắng thừa của `quote` và `utterance.text`.
   - Đối chiếu theo `utterance_id` cho **toàn bộ các mục lõi** (lý do vào viện, bệnh sử, tiền sử, dị ứng, khám lâm sàng) và **các trường đặc thù** trong `specialty_fields`.
   - Nếu `quote` là chuỗi con của `utterance.text`, đặt `verified = True`; ngược lại đặt `verified = False` (hiển thị viền cảnh báo trên UI React).
 
-### 5.2. Công cụ tính toán lâm sàng (`backend/clinical_calc.py`)
+### 5.2. Công cụ tính toán lâm sàng (`backend/clinguard/clinical/clinical_calc.py`)
 - **`calculate_crcl(age, weight_kg, sex, scr_mg_dl)`** (Cockcroft-Gault):
   $$CrCl = \frac{(140 - \text{age}) \times \text{weight\_kg}}{72 \times \text{scr\_mg\_dl}} \times (0.85 \text{ nếu sex == 'F'})$$
   Trả về `None` nếu thiếu bất kỳ tham số nào (tuyệt đối không tự điền giá trị mặc định).
 - **`calculate_weight_dose(weight_kg, mg_per_kg_day)`**: Trả về tổng liều khuyến cáo/ngày (làm tròn 1 chữ số thập phân).
 
-### 5.3. Bộ kiểm tra an toàn 3 cấp (`backend/safety_engine.py`)
+### 5.3. Bộ kiểm tra an toàn 3 cấp (`backend/clinguard/clinical/safety_engine.py`)
 Chạy 5 luật độc lập theo thứ tự:
 1. **`CROSS_ALLERGY` (`CRITICAL`)**: Kiểm tra `allergy_class` của thuốc kê có nằm trong danh sách cấm từ `allergies` của bệnh nhân không.
 2. **`DUPLICATE_INGREDIENT` (`CRITICAL`)**: Gom nhóm theo `generic_name` (tra qua `knowledge.drug_brands` nếu cần); nếu ≥ 2 thuốc trùng hoạt chất thì cảnh báo đỏ.
@@ -195,7 +194,7 @@ Chạy 5 luật độc lập theo thứ tự:
 4. **`RENAL_DOSE` (`WARNING` / `CRITICAL`)**: Nếu `crcl_ml_min < renal_crcl_threshold`, cảnh báo chỉnh liều kèm `renal_adjust_note`.
 5. **`WEIGHT_DOSE` (`WARNING`)**: Nếu `age < 18` và có `weight_kg`, so sánh `dose_mg_per_day` với `pediatric_mg_kg_day * weight_kg` (cho phép sai số ±15%).
 
-### 5.4. Cơ chế Ánh xạ Mẫu Chuẩn Bộ Y tế (`backend/template_engine.py`)
+### 5.4. Cơ chế Ánh xạ Mẫu Chuẩn Bộ Y tế (`backend/clinguard/extraction/template_engine.py`)
 - **Nguyên lý:** Không dùng mẫu SOAP tự do. Hệ thống bám sát **cấu trúc 29 mẫu bệnh án chuẩn của Bộ Y tế** thông qua kiến trúc **1 Lõi Chung (các phần dùng chung như Hành chính, Lý do vào viện, Bệnh sử, Tiền sử, Chẩn đoán ICD-10) + Các Mục Đặc Thù (Add-on theo từng chuyên khoa)**.
 - **Luồng thực thi:**
   1. Truy vấn `knowledge.medical_record_templates` trong PostgreSQL theo `template_id` bác sĩ chọn.
@@ -209,7 +208,7 @@ Chạy 5 luật độc lập theo thứ tự:
 
 | Method | Path | Input | Output | Mô tả |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/transcribe` | `UploadFile (.wav)` | `List[Utterance]` | Chạy PhoWhisper/CTranslate2 cục bộ |
+| `POST` | `/api/transcribe` | `UploadFile (.wav)` | `List[Utterance]` | PhoWhisper/CTranslate2 + VAD; diarization tùy chọn |
 | `POST` | `/api/extract` | `List[Utterance]` | `ExtractedSOAP` | Gọi Local LLM + `verify_quotes()` |
 | `POST` | `/api/check-prescription` | `PrescriptionCheckRequest` | `PrescriptionCheckResponse` | Tính $CrCl$ + chạy 5 luật Guardrail |
 | `POST` | `/api/override-log` | `OverrideLogRequest` | `{ "status": "logged", "entry_hash": "..." }` | Validate độ dài lý do & lưu vào `audit.audit_logs` |
@@ -223,7 +222,7 @@ Chạy 5 luật độc lập theo thứ tự:
 
 Khi được yêu cầu xây dựng dự án, hãy thực hiện tuần tự theo đúng 4 bước sau và **viết kèm unit test** cho từng bước:
 
-1. **Step 1 (Database & Deterministic Core):** Tạo `docker-compose.yml` (PostgreSQL 16), `backend/db.py`, `backend/models.py`, `backend/schemas.py`, `data/seed_drugs.py` (10 thuốc phổ biến: *Paracetamol, Ibuprofen, Amoxicillin, Augmentin, Azithromycin, Levofloxacin, Ceftriaxone, Aspirin, Warfarin, Metformin*), `backend/clinical_calc.py`, `backend/safety_engine.py`, và chạy `pytest tests/test_safety_engine.py`.
-2. **Step 2 (Extraction & Verification):** Tạo `backend/extractor.py` (hỗ trợ mock/local `llama.cpp` endpoint và hàm `verify_quotes()`).
-3. **Step 3 (FastAPI & Audit Trail):** Tạo `backend/audit_log.py` (ghi vào `audit.audit_logs` kèm hash-chaining `SHA-256`) và `backend/main.py` (FastAPI).
-4. **Step 4 (ASR & React Frontend):** Tạo `backend/asr.py` (PhoWhisper qua faster-whisper/CTranslate2, ưu tiên GPU và fallback CPU) và giao diện `frontend/` bằng **HTML, CSS, React** (bố cục 2 cột: trái là hội thoại + highlight bằng chứng, phải là form kê đơn + modal cảnh báo 3 cấp).
+1. **Step 1 (Database & Deterministic Core):** Tạo `docker-compose.yml` (PostgreSQL 16), các module trong `backend/clinguard/core/` và `backend/clinguard/clinical/`, `data/seed_drugs.py` (10 thuốc phổ biến: *Paracetamol, Ibuprofen, Amoxicillin, Augmentin, Azithromycin, Levofloxacin, Ceftriaxone, Aspirin, Warfarin, Metformin*) và chạy `pytest tests/test_safety_engine.py`.
+2. **Step 2 (Extraction & Verification):** Các module trong `backend/clinguard/extraction/` hỗ trợ mock/local `llama.cpp` endpoint và hàm `verify_quotes()`.
+3. **Step 3 (FastAPI & Audit Trail):** `backend/clinguard/audit/` ghi vào `audit.audit_logs` kèm hash-chaining `SHA-256`; `backend/main.py` là FastAPI entrypoint.
+4. **Step 4 (ASR & React Frontend):** PhoWhisper qua `backend/clinguard/asr/` faster-whisper/CTranslate2, ưu tiên GPU và fallback CPU; giao diện `frontend/` dùng **HTML, CSS, React** (bố cục 2 cột: trái là hội thoại + highlight bằng chứng, phải là form kê đơn + modal cảnh báo 3 cấp).

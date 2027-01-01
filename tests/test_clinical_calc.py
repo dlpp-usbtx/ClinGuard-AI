@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from clinical_calc import calculate_crcl, calculate_weight_dose
+from clinguard.clinical.clinical_calc import calculate_crcl, calculate_weight_dose
 
 
 class TestCockcroftGault:

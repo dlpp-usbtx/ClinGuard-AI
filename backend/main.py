@@ -6,26 +6,27 @@ Run locally:
 from __future__ import annotations
 
 import logging
+import json
 from functools import lru_cache
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi import Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
-import asr
-import audit_log
-from models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
-from config import settings
-from db import get_db, ping_db
-from extractor import ExtractorError, extract_medical_record
-from knowledge import KnowledgeBase
-from safety_engine import check_prescription as run_prescription_check
-from schemas import (
+from clinguard.asr import transcriber as asr
+from clinguard.audit import audit_log
+from clinguard.core.models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
+from clinguard.core.config import settings
+from clinguard.core.db import get_db, ping_db
+from clinguard.extraction.extractor import ExtractorError, extract_medical_record
+from clinguard.knowledge.knowledge import KnowledgeBase
+from clinguard.clinical.safety_engine import check_prescription as run_prescription_check
+from clinguard.core.schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
     HealthResponse,
@@ -36,7 +37,7 @@ from schemas import (
     TemplateSummary,
     Utterance,
 )
-from template_engine import (
+from clinguard.extraction.template_engine import (
     get_seed_template,
     get_template_from_db,
     list_seed_templates,
@@ -163,9 +164,7 @@ def get_templates(db: Session = Depends(get_db)):
     return _list_templates(db)
 
 
-@app.post("/api/transcribe", response_model=List[Utterance])
-async def transcribe(file: UploadFile = File(...)):
-    """Run local PhoWhisper/CTranslate2 ASR on an uploaded .wav file."""
+async def _read_wav_upload(file: UploadFile) -> bytes:
     filename = (file.filename or "").lower()
     if not filename.endswith(".wav"):
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ tệp âm thanh .wav (PCM 16 kHz mono).")
@@ -178,11 +177,36 @@ async def transcribe(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail=f"Tệp âm thanh vượt quá {settings.max_audio_mb} MB.")
     if len(content) < 12 or content[:4] != b"RIFF" or content[8:12] != b"WAVE":
         raise HTTPException(status_code=400, detail="Tệp không phải định dạng WAV hợp lệ (thiếu header RIFF/WAVE).")
+    return content
 
+
+@app.post("/api/transcribe", response_model=List[Utterance])
+async def transcribe(file: UploadFile = File(...)):
+    """Run local PhoWhisper/CTranslate2 ASR on an uploaded .wav file."""
     try:
+        content = await _read_wav_upload(file)
         return asr.transcribe_wav_bytes(content)
     except asr.ASRError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/transcribe/stream")
+async def transcribe_stream(file: UploadFile = File(...)):
+    """Stream stable utterances so extraction can run while ASR continues."""
+    content = await _read_wav_upload(file)
+
+    def events():
+        try:
+            for event in asr.iter_transcribe_events(content):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except asr.ASRError as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/extract", response_model=ExtractedMedicalRecord)

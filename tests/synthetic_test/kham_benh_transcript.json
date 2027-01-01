@@ -1,0 +1,114 @@
+[
+  {
+    "id": 1,
+    "speaker": "BS",
+    "start_sec": 0.0,
+    "end_sec": 3.78,
+    "text": "Chào chị, mời chị ngồi. Hôm nay chị thấy trong người không khỏe ở đâu ạ?"
+  },
+  {
+    "id": 2,
+    "speaker": "BN",
+    "start_sec": 4.43,
+    "end_sec": 9.45,
+    "text": "Dạ chào bác sĩ. Khoảng hai tuần nay em hay bị đau bụng vùng trên rốn, cứ râm ran nóng rát rất khó chịu ạ."
+  },
+  {
+    "id": 3,
+    "speaker": "BS",
+    "start_sec": 10.1,
+    "end_sec": 15.23,
+    "text": "Chị đau âm ỉ liên tục hay đau thành từng cơn? Và cơn đau thường xuất hiện vào lúc nào trong ngày?"
+  },
+  {
+    "id": 4,
+    "speaker": "BN",
+    "start_sec": 15.88,
+    "end_sec": 23.95,
+    "text": "Dạ thường là đau âm ỉ, nhưng mấy hôm nay có lúc nó quặn lên. Em để ý hay đau nhất là lúc đói, tầm mười một giờ trưa hoặc gần sáng, ăn nhẹ vào thì đỡ hơn một chút ạ."
+  },
+  {
+    "id": 5,
+    "speaker": "BS",
+    "start_sec": 24.6,
+    "end_sec": 27.45,
+    "text": "Đau có lan ra sau lưng hay lên ngực không chị?"
+  },
+  {
+    "id": 6,
+    "speaker": "BN",
+    "start_sec": 28.1,
+    "end_sec": 32.27,
+    "text": "Dạ không lan ra sau lưng, nhưng thỉnh thoảng em thấy hơi ợ chua với đầy hơi sau khi ăn tối ạ."
+  },
+  {
+    "id": 7,
+    "speaker": "BS",
+    "start_sec": 32.92,
+    "end_sec": 37.21,
+    "text": "Chị có bị buồn nôn, nôn ói, sụt cân hay để ý thấy đi ngoài phân đen không?"
+  },
+  {
+    "id": 8,
+    "speaker": "BN",
+    "start_sec": 37.86,
+    "end_sec": 40.8,
+    "text": "Dạ không, em không nôn, không sụt cân. Đi ngoài vẫn bình thường ạ."
+  },
+  {
+    "id": 9,
+    "speaker": "BS",
+    "start_sec": 41.45,
+    "end_sec": 48.92,
+    "text": "Dạo này công việc của chị có căng thẳng hay ăn uống thất thường không? Chị có hay dùng thuốc giảm đau hay cà phê, đồ cay nóng không ạ?"
+  },
+  {
+    "id": 10,
+    "speaker": "BN",
+    "start_sec": 49.57,
+    "end_sec": 56.59,
+    "text": "Dạ có ạ, tháng này chạy dự án nên em hay thức khuya, bỏ bữa sáng với uống cà phê đen khá nhiều. Hôm kia em có uống thêm một viên giảm đau đầu nữa."
+  },
+  {
+    "id": 11,
+    "speaker": "BS",
+    "start_sec": 57.24,
+    "end_sec": 63.96,
+    "text": "À, vậy là các yếu tố nguy cơ khá rõ rồi. Chị có tiền sử dị ứng thuốc gì hay từng bị bệnh dạ dày trước đây chưa?"
+  },
+  {
+    "id": 12,
+    "speaker": "BN",
+    "start_sec": 64.61,
+    "end_sec": 70.54,
+    "text": "Dạ em chưa từng dị ứng thuốc gì. Hồi sinh viên có bị đau dạ dày nhẹ một lần nhưng uống thuốc mấy hôm là hết nên không đi khám lại ạ."
+  },
+  {
+    "id": 13,
+    "speaker": "BS",
+    "start_sec": 71.19,
+    "end_sec": 79.28,
+    "text": "Rồi, bây giờ tôi sẽ khám vùng bụng cho chị một chút. Chị nằm lên giường khám, gập nhẹ hai đầu gối lại giúp tôi nhé. Chị thấy tức ở đây đúng không?"
+  },
+  {
+    "id": 14,
+    "speaker": "BN",
+    "start_sec": 79.93,
+    "end_sec": 82.5,
+    "text": "Dạ đúng rồi bác sĩ, ấn vào vùng đó thấy hơi thốn ạ."
+  },
+  {
+    "id": 15,
+    "speaker": "BS",
+    "start_sec": 83.15,
+    "end_sec": 107.66,
+    "text": "Vùng bụng mềm, chỉ ấn đau nhẹ vùng thượng vị, không thấy phản ứng thành bụng. Với các triệu chứng hiện tại, tôi nghĩ nhiều đến khả năng chị bị viêm loét dạ dày tá tràng. Tôi sẽ cho chị làm thêm xét nghiệm kiểm tra vi khuẩn HP và chỉ định nội soi dạ dày nếu cần để đánh giá chính xác mức độ tổn thương, sau đó sẽ kê đơn thuốc phù hợp. Trong lúc chờ kết quả, chị tạm ngưng cà phê, đồ cay nóng, không tự ý uống thuốc giảm đau và cố gắng ăn đúng giờ nhé."
+  },
+  {
+    "id": 16,
+    "speaker": "BN",
+    "start_sec": 108.31,
+    "end_sec": 110.13,
+    "text": "Dạ vâng, em cảm ơn bác sĩ ạ."
+  }
+]

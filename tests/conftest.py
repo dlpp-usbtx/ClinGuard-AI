@@ -12,8 +12,8 @@ for _path in (ROOT / "backend", ROOT / "data", ROOT):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from knowledge import KnowledgeBase  # noqa: E402
-from schemas import (  # noqa: E402
+from clinguard.knowledge.knowledge import KnowledgeBase  # noqa: E402
+from clinguard.core.schemas import (  # noqa: E402
     DrugOrderItem,
     GroundedEntity,
     PatientDemographics,
@@ -37,7 +37,7 @@ def audit_db_session():
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
 
-    from models import AuditLog
+    from clinguard.core.models import AuditLog
 
     engine = create_engine(
         "sqlite://",

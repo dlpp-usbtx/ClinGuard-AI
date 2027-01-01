@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SAMPLE_DIALOGUES } from "../data/sampleDialogues.js";
 import { blobToWav16k } from "../utils/audio.js";
 import { collectEvidence, quotesByUtterance } from "../utils/evidence.js";
 import { formatTime, splitHighlight } from "../utils/text.js";
 
-const SAMPLE_TEMPLATE_LABELS = {
-  BA_01_NOI_KHOA: "Mẫu Nội khoa",
-  BA_02_NHI_KHOA: "Mẫu Nhi khoa",
-};
-
 /**
  * AudioPanel — left column: record / upload audio, play back any utterance by
- * its timestamp range, show the diarized transcript with verbatim evidence
+ * its timestamp range, show the timestamped transcript with verbatim evidence
  * highlighted, and list every grounded evidence chip.
  */
 export default function AudioPanel({
@@ -21,15 +15,16 @@ export default function AudioPanel({
   template,
   transcribing,
   transcribeError,
+  transcribeWarning,
   activeUtteranceId,
   onSelectUtterance,
-  onLoadSample,
+  onDeleteUtterance,
   onTranscribeAudio,
   onStartLive,
-  onLiveChunk,
   onSpeakerChange,
 }) {
   const [recording, setRecording] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [micError, setMicError] = useState(null);
   const [playingId, setPlayingId] = useState(null);
@@ -43,16 +38,12 @@ export default function AudioPanel({
   const fileInputRef = useRef(null);
   const utteranceRefs = useRef(new Map());
   const mountedRef = useRef(true);
-  const segmentTimerRef = useRef(null);
-  const liveRef = useRef(null);
 
   // Cleanup on unmount: stop microphone tracks & timers.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (liveRef.current) liveRef.current.stopping = true;
-      clearTimeout(segmentTimerRef.current);
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -107,6 +98,18 @@ export default function AudioPanel({
 
   const evidence = useMemo(() => collectEvidence(record, template), [record, template]);
   const quoteMap = useMemo(() => quotesByUtterance(evidence), [evidence]);
+  const speakerGroups = useMemo(() => {
+    const groups = new Map();
+    for (const utterance of utterances) {
+      if (utterance.speaker_id && !groups.has(utterance.speaker_id)) {
+        groups.set(utterance.speaker_id, utterance);
+      }
+    }
+    return [...groups.entries()].map(([speakerId, utterance]) => ({ speakerId, utterance }));
+  }, [utterances]);
+  const hasUnassignedSpeaker = utterances.some(
+    (utterance) => !utterance.speaker && !utterance.speaker_id
+  );
 
   const stopStream = () => {
     if (streamRef.current) {
@@ -117,7 +120,7 @@ export default function AudioPanel({
 
   const startRecording = async () => {
     setMicError(null);
-    if (recording || transcribing) return;
+    if (recording || finalizing || transcribing) return;
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -137,43 +140,40 @@ export default function AudioPanel({
         return;
       }
       streamRef.current = stream;
-      const live = { stopping: false, index: 0, pending: Promise.resolve(), started: performance.now() };
-      liveRef.current = live;
-      const startSegment = () => {
-        const recorder = new MediaRecorder(stream);
-        const chunks = [];
-        const index = ++live.index;
-        const offset = (performance.now() - live.started) / 1000;
-        recorder.ondataavailable = (event) => {
-          if (event.data?.size) chunks.push(event.data);
-        };
-        recorder.onstop = () => {
-          clearTimeout(segmentTimerRef.current);
-          if (chunks.length) {
-            const raw = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-            live.pending = live.pending.then(async () => {
-              if (!mountedRef.current) return;
-              try { await onLiveChunk(await blobToWav16k(raw), index, offset); }
-              catch (error) { if (mountedRef.current) setMicError(`Không xử lý được đoạn âm thanh: ${error.message}`); }
-            });
-          }
-          if (!live.stopping && mountedRef.current) {
-            startSegment();
-          } else {
-            stopStream();
-            clearInterval(timerRef.current);
-            live.pending.finally(() => { if (mountedRef.current) setRecording(false); });
-          }
-        };
-        mediaRecorderRef.current = recorder;
-        recorder.start();
-        segmentTimerRef.current = setTimeout(() => {
-          if (recorder.state !== "inactive") recorder.stop();
-        }, 12000);
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) chunksRef.current.push(event.data);
       };
+      recorder.onstop = () => {
+        mediaRecorderRef.current = null;
+        stopStream();
+        if (!mountedRef.current) return;
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        if (!chunks.length) {
+          setFinalizing(false);
+          setMicError("Không thu được âm thanh. Hãy thử ghi âm lại.");
+          return;
+        }
+        const raw = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        void (async () => {
+          try {
+            await onTranscribeAudio(await blobToWav16k(raw), "recording.wav");
+          } catch (error) {
+            if (mountedRef.current) {
+              setMicError(`Không xử lý được bản ghi: ${error.message}`);
+            }
+          } finally {
+            if (mountedRef.current) setFinalizing(false);
+          }
+        })();
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start(1000);
       onStartLive();
-      startSegment();
       setRecording(true);
+      setFinalizing(false);
       setElapsedMs(0);
       const startedAt = performance.now();
       timerRef.current = setInterval(() => {
@@ -188,15 +188,21 @@ export default function AudioPanel({
   };
 
   const stopRecording = () => {
-    if (liveRef.current) liveRef.current.stopping = true;
-    clearTimeout(segmentTimerRef.current);
     const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state !== "inactive") {
-      try {
-        recorder.stop();
-      } catch {
-        /* ignore */
-      }
+    if (!recorder || recorder.state === "inactive") return;
+    setRecording(false);
+    setFinalizing(true);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    try {
+      recorder.stop();
+    } catch (error) {
+      setFinalizing(false);
+      setMicError(`Không thể dừng ghi âm: ${error.message}`);
+    } finally {
+      stopStream();
     }
   };
 
@@ -210,13 +216,6 @@ export default function AudioPanel({
       return;
     }
     onTranscribeAudio(file, file.name);
-  };
-
-  const handleSamplePick = (event) => {
-    const id = event.target.value;
-    if (!id) return;
-    const dialogue = SAMPLE_DIALOGUES.find((item) => item.id === id);
-    if (dialogue) onLoadSample(dialogue);
   };
 
   const playUtterance = (utterance) => {
@@ -252,7 +251,7 @@ export default function AudioPanel({
               type="button"
               className="btn btn-record"
               onClick={startRecording}
-              disabled={transcribing}
+              disabled={finalizing || transcribing}
             >
               <span className="rec-dot" aria-hidden="true" /> Ghi âm hội thoại
             </button>
@@ -266,7 +265,7 @@ export default function AudioPanel({
             type="button"
             className="btn btn-secondary"
             onClick={() => fileInputRef.current?.click()}
-            disabled={recording || transcribing}
+            disabled={recording || finalizing || transcribing}
           >
             Tải tệp .wav
           </button>
@@ -278,27 +277,17 @@ export default function AudioPanel({
             onChange={handleFileChange}
             tabIndex={-1}
           />
-          <div className="select-inline">
-            <select
-              className="select select-sm"
-              value=""
-              onChange={handleSamplePick}
-              disabled={recording || transcribing}
-              aria-label="Dùng hội thoại mẫu"
-            >
-              <option value="">Dùng hội thoại mẫu…</option>
-              {SAMPLE_DIALOGUES.map((dialogue) => (
-                <option key={dialogue.id} value={dialogue.id}>
-                  {dialogue.title}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
         {recording && (
           <div className="rec-hint" role="status">
-            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm và nhận dạng theo từng đoạn 12 giây.
+            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm liên tục.
+            <span className="rec-time">{formatTime(elapsedMs / 1000)}</span>
+          </div>
+        )}
+        {finalizing && (
+          <div className="inline-status" role="status">
+            <span className="spinner spinner-sm" /> Đang hoàn tất và chuẩn bị bản ghi…
           </div>
         )}
         {transcribing && (
@@ -310,6 +299,11 @@ export default function AudioPanel({
         {(micError || transcribeError) && (
           <div className="inline-error" role="alert">
             ⚠ {micError || transcribeError}
+          </div>
+        )}
+        {transcribeWarning && (
+          <div className="inline-warning" role="status">
+            ⚠ {transcribeWarning}
           </div>
         )}
       </div>
@@ -334,27 +328,9 @@ export default function AudioPanel({
           </div>
           <h3>Bắt đầu bằng một hội thoại</h3>
           <p>
-            Ghi âm trực tiếp, tải tệp <code>.wav</code> hoặc chọn một hội thoại mẫu bên dưới. Toàn bộ
+            Ghi âm trực tiếp hoặc tải tệp <code>.wav</code>. Toàn bộ
             âm thanh &amp; văn bản được xử lý nội bộ trên máy này.
           </p>
-          <div className="sample-grid">
-            {SAMPLE_DIALOGUES.map((dialogue) => (
-              <button
-                type="button"
-                key={dialogue.id}
-                className="sample-card"
-                onClick={() => onLoadSample(dialogue)}
-                disabled={recording || transcribing}
-              >
-                <span className="sample-title">{dialogue.title}</span>
-                <span className="sample-desc">{dialogue.description}</span>
-                <span className="sample-meta">
-                  {dialogue.utterances.length} lượt lời •{" "}
-                  {SAMPLE_TEMPLATE_LABELS[dialogue.suggested_template_id] || dialogue.suggested_template_id}
-                </span>
-              </button>
-            ))}
-          </div>
         </div>
       ) : (
         <>
@@ -379,6 +355,41 @@ export default function AudioPanel({
               </div>
           </div>}
 
+          {speakerGroups.length > 0 && (
+            <div className="speaker-mapping" aria-label="Xác nhận vai trò theo người nói">
+              <div>
+                <strong>Nhận diện người nói</strong>
+                <p>Xác nhận vai một lần cho mỗi giọng; lựa chọn được áp dụng cho toàn bộ lượt của giọng đó.</p>
+              </div>
+              <div className="speaker-mapping-list">
+                {speakerGroups.map(({ speakerId, utterance }) => (
+                  <label className="speaker-mapping-item" key={speakerId}>
+                    <span>{speakerId.replace("SPEAKER_", "Speaker ")}</span>
+                    <select
+                      className="speaker-role-select"
+                      aria-label={`Xác nhận vai của ${speakerId.replace("SPEAKER_", "Speaker ")}`}
+                      value={utterance.speaker || ""}
+                      onChange={(event) => onSpeakerChange?.(
+                        utterance.utterance_id,
+                        event.target.value || null,
+                        speakerId
+                      )}
+                    >
+                      <option value="">Chưa xác định</option>
+                      <option value="BS">Bác sĩ</option>
+                      <option value="BN">Bệnh nhân</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {speakerGroups.length === 0 && hasUnassignedSpeaker && (
+            <div className="speaker-mapping-note">
+              Chưa tách được danh tính giọng nói. Hãy xác nhận vai trò trên các lượt cần thiết.
+            </div>
+          )}
+
           <div className="transcript" aria-label="Nội dung hội thoại">
             {utterances.map((utterance) => {
               const quotes = quoteMap.get(utterance.utterance_id) || [];
@@ -388,7 +399,16 @@ export default function AudioPanel({
               const tags = evidence.filter(
                 (item) => item.verified && item.utteranceId === utterance.utterance_id
               );
-              const isDoctor = utterance.speaker === "BS";
+              const speakerClass = utterance.speaker === "BS"
+                ? "speaker-bs"
+                : utterance.speaker === "BN"
+                  ? "speaker-bn"
+                  : "speaker-unknown";
+              const speakerLabel = utterance.speaker === "BS"
+                ? "Bác sĩ"
+                : utterance.speaker === "BN"
+                  ? "Bệnh nhân"
+                  : "Chưa xác định";
               return (
                 <div
                   key={utterance.utterance_id}
@@ -396,23 +416,51 @@ export default function AudioPanel({
                     if (node) utteranceRefs.current.set(utterance.utterance_id, node);
                     else utteranceRefs.current.delete(utterance.utterance_id);
                   }}
-                  className={`utterance ${isDoctor ? "speaker-bs" : "speaker-bn"}${
+                  className={`utterance ${speakerClass}${
                     isActive ? " is-active" : ""
                   }`}
                   onClick={() => onSelectUtterance(utterance.utterance_id)}
                 >
                   <div className="utt-head">
-                    <span className={`speaker-badge ${isDoctor ? "bs" : "bn"}`}>
-                      {isDoctor ? "Bác sĩ" : "Bệnh nhân"}
+                    <span className={`speaker-badge ${utterance.speaker?.toLowerCase() || "unknown"}`}>
+                      {speakerLabel}
                     </span>
-                    <button type="button" className="speaker-change" onClick={(event) => {
-                      event.stopPropagation();
-                      onSpeakerChange?.(utterance.utterance_id, isDoctor ? "BN" : "BS");
-                    }}>Đổi người nói</button>
+                    {utterance.speaker_id ? (
+                      <span className="utt-speaker-id">
+                        {utterance.speaker_id.replace("SPEAKER_", "Speaker ")}
+                      </span>
+                    ) : (
+                      <select
+                        className="speaker-role-select"
+                        aria-label={`Xác nhận vai trò ${utterance.utterance_id}`}
+                        value={utterance.speaker || ""}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) => onSpeakerChange?.(
+                          utterance.utterance_id,
+                          event.target.value || null
+                        )}
+                      >
+                        <option value="">Chưa xác định</option>
+                        <option value="BS">Bác sĩ</option>
+                        <option value="BN">Bệnh nhân</option>
+                      </select>
+                    )}
                     <span className="utt-id">{utterance.utterance_id}</span>
                     <span className="utt-time">
                       {formatTime(utterance.start_time)} – {formatTime(utterance.end_time)}
                     </span>
+                    <button
+                      type="button"
+                      className="utt-delete-btn"
+                      title="Xóa khỏi transcript, không xóa âm thanh gốc"
+                      aria-label={`Xóa lượt ${utterance.utterance_id} khỏi transcript`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onDeleteUtterance?.(utterance.utterance_id);
+                      }}
+                    >
+                      Xóa lượt
+                    </button>
                     <button
                       type="button"
                       className={`play-btn${isPlaying ? " is-playing" : ""}`}

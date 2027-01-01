@@ -8,7 +8,8 @@
 
 - **Deterministic trước, LLM sau:** LLM không bao giờ tính CrCl, liều mg/kg, liều
   tối đa/ngày hay kiểm tra tương tác thuốc. Các phép tính nằm trong
-  `backend/clinical_calc.py`; 5 luật kiểm tra nằm trong `backend/safety_engine.py`.
+  `backend/clinguard/clinical/clinical_calc.py`; 5 luật kiểm tra nằm trong
+  `backend/clinguard/clinical/safety_engine.py`.
 - **Không tự điền giá trị mặc định:** thiếu tuổi / cân nặng / giới tính / creatinin
   thì `calculate_crcl()` trả `None`, không suy đoán.
 - **Không khóa chết quyền kê đơn:** cảnh báo Đỏ (CRITICAL) có thể được ghi đè nếu
@@ -40,7 +41,7 @@ $$CrCl\ (\text{mL/phút}) = \frac{(140 - \text{tuổi}) \times \text{cân nặng
 `Paracetamol`, `Ibuprofen`, `Amoxicillin`, `Amoxicillin/Clavulanic acid`
 (biệt dược Augmentin), `Azithromycin`, `Levofloxacin`, `Ceftriaxone`, `Aspirin`,
 `Warfarin`, `Metformin` — 23 biệt dược, 15 cặp tương tác, 19 ánh xạ dị ứng chéo.
-Giá trị chi tiết nằm trong `backend/seed_data.py` và được nạp vào PostgreSQL bởi
+Giá trị chi tiết nằm trong `backend/clinguard/knowledge/seed_data.py` và được nạp vào PostgreSQL bởi
 `data/seed_drugs.py`.
 
 ## 5. Ghi đè & kiểm toán

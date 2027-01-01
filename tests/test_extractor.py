@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-import extractor
+from clinguard.extraction import extractor
 from conftest import make_allergy, make_current_med, make_order, make_request
-from extractor import (
+from clinguard.extraction.extractor import (
     ExtractorError,
     build_system_prompt,
     build_user_prompt,
@@ -17,12 +17,12 @@ from extractor import (
     extract_medical_record,
     normalize_extracted_record,
 )
-from safety_engine import check_prescription
-from schemas import ExtractRequest, Utterance
-from template_engine import get_seed_template
+from clinguard.clinical.safety_engine import check_prescription
+from clinguard.core.schemas import ExtractRequest, Utterance
+from clinguard.extraction.template_engine import get_seed_template
 
 ROOT = Path(__file__).resolve().parents[1]
-DIALOGUE_DIR = ROOT / "data" / "sample_dialogues"
+DIALOGUE_DIR = ROOT / "tests" / "fixtures" / "dialogues"
 
 
 def load_dialogue(filename: str):
@@ -184,7 +184,7 @@ class TestPrompts:
             assert u.text in prompt
 
     def test_29_templates_available_in_seed(self):
-        from template_engine import list_seed_templates
+        from clinguard.extraction.template_engine import list_seed_templates
 
         templates = list_seed_templates()
         assert len(templates) == 29
