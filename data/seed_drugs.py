@@ -13,6 +13,7 @@ trigger protecting ``audit.audit_logs``.
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
@@ -26,7 +27,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
 
 import db as db_module  # noqa: E402
+from appointments import CLINIC_TIME_ZONE  # noqa: E402
 from models import (  # noqa: E402
+    Appointment,
     AuditLog,
     ClinicalRecord,
     CrossAllergy,
@@ -84,6 +87,25 @@ def seed_all(bind: Engine | None = None) -> Dict[str, int]:
         for patient in mock_patients:
             stmt = pg_insert(Patient).values(**patient).on_conflict_do_nothing(index_elements=["id"])
             conn.execute(stmt)
+
+        demo_day = datetime.now(CLINIC_TIME_ZONE).date()
+        demo_names = {patient["id"]: patient["name"] for patient in mock_patients}
+        for hour, minute, ticket, code, status in (
+            (8, 15, "A-017", "BN-MOCK-001", "checked_in"),
+            (8, 30, "A-018", "BN-MOCK-002", "checked_in"),
+            (8, 45, None, "BN-MOCK-003", "booked"),
+            (9, 20, "A-022", "BN-MOCK-CHO-DOI-CHIEU", "checked_in"),
+        ):
+            conn.execute(pg_insert(Appointment).values(
+                source="demo",
+                external_id=f"{demo_day}-{hour:02d}{minute:02d}",
+                patient_code=code,
+                patient_name=demo_names.get(code, "Bệnh nhân mẫu cần đối chiếu"),
+                patient_id=code if code in demo_names else None,
+                scheduled_at=datetime(demo_day.year, demo_day.month, demo_day.day, hour, minute, tzinfo=CLINIC_TIME_ZONE),
+                queue_number=ticket,
+                status=status,
+            ).on_conflict_do_nothing(index_elements=["source", "external_id"]))
 
         for patient_id in ("BN-MOCK-001", "BN-MOCK-002", "BN-MOCK-003"):
             conn.execute(pg_insert(QueueTicket).values(

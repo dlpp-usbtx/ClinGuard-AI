@@ -127,8 +127,18 @@ export async function listQueue() {
   return data;
 }
 
-export async function getPatient(patientId) {
-  const { data } = await api.get(`/api/patients/${encodeURIComponent(patientId)}`);
+export async function getPatient(patientId, signal) {
+  const { data } = await api.get(`/api/patients/${encodeURIComponent(patientId)}`, { signal });
+  return data;
+}
+
+export async function listAppointments(day, signal) {
+  const { data } = await api.get("/api/appointments", { params: { day }, signal });
+  return data;
+}
+
+export async function getAppointmentForSelection(id, signal) {
+  const { data } = await api.get(`/api/appointments/${encodeURIComponent(id)}/selection`, { signal });
   return data;
 }
 

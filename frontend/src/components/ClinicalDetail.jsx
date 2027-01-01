@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import WorkspaceIcon from "./WorkspaceIcon.jsx";
+import { calculateBmi } from "../utils/anthropometrics.js";
 
 const labels = {
   chief_complaint: "Lý do vào viện", history_of_present_illness: "Quá trình bệnh lý",
@@ -37,6 +38,8 @@ export default function ClinicalDetail({ detail, patients, records, prescription
   }, [open, onClose]);
   if (!detail) return null;
   const { type, item } = detail;
+  const measurements = type === "record" ? item.data?.demographics : null;
+  const bmi = calculateBmi(measurements?.weight_kg, measurements?.height_cm);
   const patient = type === "patient" ? item : patients.find((p) => p.id === item.patient_id);
   const linked = records.find((r) => r.id === item.record_id);
   const patientRecords = records.filter((r) => r.patient_id === patient?.id);
@@ -80,7 +83,16 @@ export default function ClinicalDetail({ detail, patients, records, prescription
           {!patientOrders.length && <p className="clinical-meta">Chưa có đơn thuốc.</p>}</div></div>
         <button className="figma-primary" type="button" onClick={() => onStartSession(patient.id)}>Phiên khám mới</button>
       </>}
-      {type === "record" && <div className="clinical-section"><h3>Nội dung bệnh án</h3><Value value={Object.fromEntries(Object.entries(item.data || {}).filter(([key]) => key in labels))}/></div>}
+      {type === "record" && <>
+        {measurements?.height_cm != null && <div className="clinical-section">
+          <h3>Nhân trắc</h3>
+          <dl>
+            <div><dt>Chiều cao</dt><dd>{measurements.height_cm.toLocaleString("vi-VN")} cm</dd></div>
+            <div><dt>BMI</dt><dd>{bmi === null ? "Chưa đủ dữ liệu" : `${bmi.toLocaleString("vi-VN", { minimumFractionDigits: 1 })} kg/m²`}</dd></div>
+          </dl>
+        </div>}
+        <div className="clinical-section"><h3>Nội dung bệnh án</h3><Value value={Object.fromEntries(Object.entries(item.data || {}).filter(([key]) => key in labels))}/></div>
+      </>}
       {type === "rx" && <>
         <div className="clinical-section"><h3>Thuốc trong đơn</h3>{(item.data?.orders || []).map((order, i) => <p key={i}>
           {order.brand_name} · {order.generic_name} · {order.dose_mg_per_day} mg/ngày · {order.frequency_per_day} lần/ngày</p>)}</div>

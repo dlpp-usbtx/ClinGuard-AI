@@ -6,16 +6,21 @@ const day = (value) => {
 };
 const level = { CRITICAL: "Cấp 3 · Nghiêm trọng", WARNING: "Cấp 2 · Trung bình", INFO: "Cấp 1 · Thông tin" };
 
-export default function WorkspaceOverview({ patients, records, prescriptions, auditEntries, loading, error, onNavigate, onDetail }) {
+export default function WorkspaceOverview({
+  patients, records, prescriptions, auditEntries, loading, error, onNavigate, onDetail,
+  recordReminders, unfinishedVisit, onResumeVisit, updateVersion, onDismissUpdate,
+}) {
   const names = new Map(patients.map((patient) => [patient.id, patient.name]));
   const today = new Date().toLocaleDateString("vi-VN");
   const recent = [...records].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)).slice(0, 5);
   const alerts = prescriptions.flatMap((rx) => (rx.data?.safety?.alerts || []).map((alert) => ({ ...alert, rx }))).slice(0, 4);
+  const pendingRecords = records.filter((r) => ["Nháp", "Cần duyệt", "Chờ xác minh"].includes(r.status)).length;
+  const showRecordReminder = !loading && recordReminders && pendingRecords > 0;
   const metrics = [
     ["Phiên khám hôm nay", records.filter((r) => day(r.created_at) === today).length, "activity", "Bệnh án được lưu hôm nay"],
     ["Đơn thuốc đã kiểm tra", prescriptions.filter((r) => Array.isArray(r.data?.safety?.alerts)).length, "audit", "Có kết quả rà soát"],
     ["Cảnh báo đã ghi nhận", prescriptions.reduce((n, r) => n + (r.data?.safety?.alerts?.length || 0), 0), "audit", "Trong các đơn đã lưu"],
-    ["Bệnh án chờ xác minh", records.filter((r) => ["Nháp", "Cần duyệt", "Chờ xác minh"].includes(r.status)).length, "records", "Cần bác sĩ xem xét"],
+    ["Bệnh án chờ xác minh", pendingRecords, "records", "Cần bác sĩ xem xét"],
   ];
   return <section className="workspace-overview">
     <div className="workspace-page-header">
@@ -27,6 +32,22 @@ export default function WorkspaceOverview({ patients, records, prescriptions, au
       </div>
     </div>
     {error && <div className="app-banner banner-danger" role="alert">{error}</div>}
+    {(showRecordReminder || unfinishedVisit || updateVersion) && (
+      <section className="account-settings-reminders" aria-label="Thông báo công việc">
+        {showRecordReminder && <div className="account-settings-notice">
+          <span>Có {pendingRecords} bệnh án cần xác minh.</span>
+          <button type="button" className="workspace-text-link" onClick={() => onNavigate("records")}>Xem bệnh án</button>
+        </div>}
+        {unfinishedVisit && <div className="account-settings-notice">
+          <span>Bạn có một phiên khám chưa hoàn tất.</span>
+          <button type="button" className="workspace-text-link" onClick={onResumeVisit}>Tiếp tục phiên khám</button>
+        </div>}
+        {updateVersion && <div className="account-settings-notice">
+          <span>ClinGuard AI đã cập nhật lên phiên bản {updateVersion}.</span>
+          <button type="button" className="workspace-text-link" onClick={onDismissUpdate}>Đã xem</button>
+        </div>}
+      </section>
+    )}
     <div className="workspace-metrics">{metrics.map(([label, count, icon, caption]) =>
       <div className="workspace-metric" key={label}><div className="workspace-metric-top"><span>{label}</span>
         <span className="workspace-icon-tile"><WorkspaceIcon name={icon}/></span></div>

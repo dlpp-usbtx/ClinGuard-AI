@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collectEvidence } from "../utils/evidence.js";
+import { calculateBmi } from "../utils/anthropometrics.js";
 
 const LIST_FIELDS = [
   {
@@ -339,6 +340,7 @@ export default function MedicalRecordForm({
 
   const update = (patch) => onChange({ ...record, ...patch });
   const demographics = record.demographics || {};
+  const bmi = calculateBmi(demographics.weight_kg, demographics.height_cm);
   const updateDemo = (patch) => update({ demographics: { ...demographics, ...patch } });
 
   const updateList = (field, index, value) => {
@@ -402,6 +404,7 @@ export default function MedicalRecordForm({
             <label className="field">
               <span className="field-label">Cân nặng (kg)</span>
               <input
+                id="record-weight"
                 type="number"
                 className="input"
                 min={0}
@@ -413,6 +416,28 @@ export default function MedicalRecordForm({
                   updateDemo({ weight_kg: value === null ? null : Math.max(0, value) });
                 }}
               />
+            </label>
+            <label className="field">
+              <span className="field-label">Chiều cao (cm)</span>
+              <input
+                id="record-height"
+                type="number"
+                className="input"
+                min={0}
+                step="any"
+                value={demographics.height_cm ?? ""}
+                placeholder="Chưa có"
+                onChange={(event) => {
+                  const value = toNullableNumber(event.target.value);
+                  updateDemo({ height_cm: value > 0 ? value : null });
+                }}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">BMI (kg/m²)</span>
+              <output className="input bmi-output" htmlFor="record-weight record-height">
+                {bmi === null ? "Chưa đủ dữ liệu" : bmi.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+              </output>
             </label>
             <label className="field">
               <span className="field-label">Creatinin máu (mg/dL)</span>

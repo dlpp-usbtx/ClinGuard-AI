@@ -3,13 +3,19 @@ import AlertModal from "./components/AlertModal.jsx";
 import WorkspaceOverview from "./components/WorkspaceOverview.jsx";
 import WorkspaceIcon from "./components/WorkspaceIcon.jsx";
 import BrandMark from "./components/BrandMark.jsx";
+import LoginBrandPanel from "./components/LoginBrandPanel.jsx";
+import AccountSettings, { AccountSettingsDialog } from "./components/AccountSettings.jsx";
+import AccountSettingsIcon from "./components/AccountSettingsIcon.jsx";
+import { appVersion, getAccountDisplay, loadAccountSettings, saveAccountSettings } from "./data/accountSettings.js";
 import ClinicalDetail from "./components/ClinicalDetail.jsx";
 import PatientCreate from "./components/PatientCreate.jsx";
+import PatientPicker, { formatAppointmentTime } from "./components/PatientPicker.jsx";
 import PrintPrescription from "./components/PrintPrescription.jsx";
 import AudioPanel from "./components/AudioPanel.jsx";
 import MedicalRecordForm from "./components/MedicalRecordForm.jsx";
 import PrescriptionForm from "./components/PrescriptionForm.jsx";
 import TemplateSelector from "./components/TemplateSelector.jsx";
+import VisitCompletionDialog from "./components/VisitCompletionDialog.jsx";
 import {
   API_BASE_URL,
   approveRecord,
@@ -34,7 +40,8 @@ import {
   searchGuidelines,
   transcribeAudio,
 } from "./api/client.js";
-import { buildOrderPayloads } from "./utils/prescription.js";
+import { buildOrderPayloads, isRowComplete } from "./utils/prescription.js";
+import { calculateBmi } from "./utils/anthropometrics.js";
 import { uid } from "./utils/text.js";
 
 const EMPTY_DEMOGRAPHICS = {
@@ -69,7 +76,8 @@ function patientDemographics(patient) {
 function clinicalContext(record, patient) {
   const base = patientDemographics(patient);
   const demographics = { ...base };
-  for (const [key, value] of Object.entries(record?.demographics || {})) {
+  for (const key of Object.keys(base)) {
+    const value = record?.demographics?.[key];
     if (value != null) demographics[key] = value;
   }
   const allergies = [...(record?.allergies || [])];
@@ -137,6 +145,14 @@ function loadSessionId() {
   }
 }
 
+function loadSessionDoctorId() {
+  try {
+    return sessionStorage.getItem("clinguard.sessionDoctorId") || loadDoctorId();
+  } catch {
+    return loadDoctorId();
+  }
+}
+
 export default function App() {
   const [authenticated, setAuthenticated] = useState(() => {
     try { return sessionStorage.getItem("clinguard.demoAuth") === "1"; } catch { return false; }
@@ -144,6 +160,7 @@ export default function App() {
   const [loginDoctorId, setLoginDoctorId] = useState(loadDoctorId);
   const [loginError, setLoginError] = useState(null);
   const [route, setRoute] = useState("dashboard");
+  const [workspaceRouteBeforeSettings, setWorkspaceRouteBeforeSettings] = useState("dashboard");
   const [patients, setPatients] = useState([]);
   const [records, setRecords] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
@@ -155,25 +172,32 @@ export default function App() {
   const [guidelineQuery, setGuidelineQuery] = useState("");
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [sessionPatient, setSessionPatientState] = useState(null);
+  const [sessionAppointment, setSessionAppointment] = useState(null);
+  const [patientPickerOpen, setPatientPickerOpen] = useState(false);
+  const patientPickerButton = useRef(null);
   const sessionPatientRef = useRef(null);
   const setSessionPatient = useCallback((patient) => {
     sessionPatientRef.current = patient;
     setSessionPatientState(patient);
   }, []);
   const [sessionStep, setSessionStep] = useState(1);
+  const [visitCompleted, setVisitCompleted] = useState(false);
+  const [visitCompletionOpen, setVisitCompletionOpen] = useState(false);
   const [detail, setDetail] = useState(null);
   const closeDetail = useCallback(() => setDetail(null), []);
   const [creatingPatient, setCreatingPatient] = useState(false);
   const [printDocument, setPrintDocument] = useState(null);
   const [severityFilter, setSeverityFilter] = useState("ALL");
-  const [savedRecordId, setSavedRecordId] = useState(null);
-  const [savedPrescriptionId, setSavedPrescriptionId] = useState(null);
+  const [savedRecord, setSavedRecord] = useState(null);
+  const [savedPrescription, setSavedPrescription] = useState(null);
+  const savedRecordId = savedRecord?.id ?? null;
+  const savedPrescriptionId = savedPrescription?.id ?? null;
   const [savingRecord, setSavingRecord] = useState(false);
   const [savingPrescription, setSavingPrescription] = useState(false);
   const [sessionNotice, setSessionNotice] = useState(null);
 
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || route === "settings") return;
     let cancelled = false;
     setWorkspaceLoading(true);
     setWorkspaceError(null);
@@ -253,19 +277,17 @@ export default function App() {
   const [modal, setModal] = useState({ open: false, alertId: null });
 
   // --- Clinician identity ----------------------------------------------------
-  const [doctorId, setDoctorId] = useState(loadDoctorId);
+  const [doctorId, setDoctorId] = useState(loadSessionDoctorId);
   const [sessionId, setSessionId] = useState(loadSessionId);
+  const [accountSettings, setAccountSettings] = useState(() => loadAccountSettings(loadSessionDoctorId()));
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   const audioUrlRef = useRef(null);
 
-  useEffect(() => {
-    if (!authenticated) return;
-    try {
-      localStorage.setItem("clinguard.doctorId", doctorId);
-    } catch {
-      /* ignore */
-    }
-  }, [authenticated, doctorId]);
+  function updateAccountSettings(next) {
+    saveAccountSettings(doctorId, next);
+    setAccountSettings(next);
+  }
 
   // Revoke the last object URL when the app unmounts.
   useEffect(
@@ -334,8 +356,10 @@ export default function App() {
     liveGeneration.current += 1;
     extractSeq.current += 1;
     extractWork.current.pending = null;
-    setSavedRecordId(null);
-    setSavedPrescriptionId(null);
+    setSavedRecord(null);
+    setSavedPrescription(null);
+    setVisitCompleted(false);
+    setVisitCompletionOpen(false);
     setSessionNotice(null);
     setPrintDocument(null);
     setRecord(null);
@@ -453,6 +477,8 @@ export default function App() {
 
   // --- Real-time prescription check (debounced) ------------------------------
   const payloadOrders = useMemo(() => buildOrderPayloads(orders), [orders]);
+  const recordDraft = useMemo(() => JSON.stringify(record), [record]);
+  const prescriptionDraft = useMemo(() => JSON.stringify(payloadOrders), [payloadOrders]);
   const clinical = useMemo(() => clinicalContext(record, sessionPatient), [record, sessionPatient]);
   const { demographics, allergies, current_meds: currentMeds } = clinical;
 
@@ -596,8 +622,10 @@ export default function App() {
     },
   });
 
+  const activeTemplateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
+
   const handleSaveRecord = useCallback(async () => {
-    const templateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
+    const templateId = activeTemplateId;
     if (!sessionPatient) {
       setSessionNotice({
         type: "warning",
@@ -613,18 +641,28 @@ export default function App() {
       return;
     }
     if (savingRecord) return;
+    const generation = liveGeneration.current;
     setSavingRecord(true);
     setSessionNotice(null);
     try {
       const id = uid("rec");
+      const recordDemographics = record.demographics || {};
       await createRecord({
         id,
         patient_id: sessionPatient.id,
         template_id: templateId,
         status: "Nháp",
-        data: record,
+        data: {
+          ...record,
+          demographics: {
+            ...recordDemographics,
+            height_cm: recordDemographics.height_cm ?? null,
+            bmi: calculateBmi(recordDemographics.weight_kg, recordDemographics.height_cm),
+          },
+        },
       });
-      setSavedRecordId(id);
+      if (generation !== liveGeneration.current || sessionPatientRef.current?.id !== sessionPatient.id) return;
+      setSavedRecord({ id, draft: recordDraft, templateId, patientId: sessionPatient.id });
       setWorkspaceError(null);
       setSessionNotice({
         type: "success",
@@ -634,13 +672,14 @@ export default function App() {
       });
       listRecords().then((list) => setRecords(list || [])).catch(() => {});
     } catch (error) {
+      if (generation !== liveGeneration.current || sessionPatientRef.current?.id !== sessionPatient.id) return;
       const message = extractErrorMessage(error);
       setWorkspaceError(message);
       setSessionNotice({ type: "error", text: `Lưu bệnh án thất bại: ${message}` });
     } finally {
       setSavingRecord(false);
     }
-  }, [record, selectedTemplateId, templates, sessionPatient, savingRecord]);
+  }, [record, recordDraft, activeTemplateId, sessionPatient, savingRecord]);
 
   const handleSavePrescription = useCallback(async () => {
     if (!sessionPatient) {
@@ -658,6 +697,7 @@ export default function App() {
       return;
     }
     if (savingPrescription) return;
+    const generation = liveGeneration.current;
     setSavingPrescription(true);
     setSessionNotice(null);
     try {
@@ -669,7 +709,8 @@ export default function App() {
         status: "Chờ rà soát",
         data: { orders: payloadOrders, safety: checkResult, overrides: handled },
       });
-      setSavedPrescriptionId(id);
+      if (generation !== liveGeneration.current || sessionPatientRef.current?.id !== sessionPatient.id) return;
+      setSavedPrescription({ id, draft: prescriptionDraft, patientId: sessionPatient.id });
       setWorkspaceError(null);
       setSessionNotice({
         type: "success",
@@ -679,13 +720,14 @@ export default function App() {
       });
       listPrescriptions().then((list) => setPrescriptions(list || [])).catch(() => {});
     } catch (error) {
+      if (generation !== liveGeneration.current || sessionPatientRef.current?.id !== sessionPatient.id) return;
       const message = extractErrorMessage(error);
       setWorkspaceError(message);
       setSessionNotice({ type: "error", text: `Lưu đơn thuốc thất bại: ${message}` });
     } finally {
       setSavingPrescription(false);
     }
-  }, [payloadOrders, checkResult, handled, sessionPatient, savedRecordId, savingPrescription]);
+  }, [payloadOrders, prescriptionDraft, checkResult, handled, sessionPatient, savedRecordId, savingPrescription]);
 
   const handleDemoLogin = useCallback(async (event) => {
     event?.preventDefault();
@@ -696,9 +738,11 @@ export default function App() {
       const nextSessionId = uid("ses");
       setDoctorId(normalizedDoctorId);
       setSessionId(nextSessionId);
+      setAccountSettings(loadAccountSettings(normalizedDoctorId));
       try {
         sessionStorage.setItem("clinguard.demoAuth", "1");
         sessionStorage.setItem("clinguard.sessionId", nextSessionId);
+        sessionStorage.setItem("clinguard.sessionDoctorId", normalizedDoctorId);
         localStorage.setItem("clinguard.doctorId", normalizedDoctorId);
       } catch {
         /* ignore */
@@ -713,12 +757,15 @@ export default function App() {
     try {
       sessionStorage.removeItem("clinguard.demoAuth");
       sessionStorage.removeItem("clinguard.sessionId");
+      sessionStorage.removeItem("clinguard.sessionDoctorId");
       localStorage.removeItem("clinguard.doctorId");
     } catch {
       /* ignore */
     }
     resetForNewPatient();
     setSessionPatient(null);
+    setSessionAppointment(null);
+    setPatientPickerOpen(false);
     setSelectedPatient(null);
     setSessionStep(1);
     setUtterances([]);
@@ -736,6 +783,7 @@ export default function App() {
     setGuidelineQuery("");
     setSeverityFilter("ALL");
     setRoute("dashboard");
+    setConfirmLogout(false);
     setLoginError(null);
     setLoginDoctorId("BS_001");
     setDoctorId("BS_001");
@@ -756,29 +804,43 @@ export default function App() {
     }
   }, []);
 
+  const bindSessionPatient = useCallback((patient, appointment = null) => {
+    setSessionPatient(patient);
+    setSessionAppointment(appointment);
+    setPatientPickerOpen(false);
+    setRecord((current) => fillPatientDemographics(current, patient));
+    setWorkspaceError(null);
+    setVisitCompleted(false);
+    setSessionNotice({
+      type: "success",
+      text: `Đã chọn bệnh nhân ${patient.name} (${patient.id}) cho phiên khám.`,
+    });
+  }, [setSessionPatient]);
+
   const attachSessionPatient = useCallback(async (patientId) => {
-    if (!patientId) return;
     try {
-      const patient = await getPatient(patientId);
-      setSessionPatient(patient);
-      setRecord((current) => fillPatientDemographics(current, patient));
-      setWorkspaceError(null);
-      setSessionNotice({
-        type: "success",
-        text: `Đã gắn bệnh nhân ${patient.name} (${patient.id}) vào phiên khám hiện tại.`,
-      });
+      bindSessionPatient(await getPatient(patientId));
       listPatients().then((list) => setPatients(list || [])).catch(() => {});
     } catch (error) {
       const message = extractErrorMessage(error);
       setWorkspaceError(message);
       setSessionNotice({ type: "error", text: message });
     }
-  }, [setSessionPatient]);
+  }, [bindSessionPatient]);
+
+  async function selectPatientForVisit(patientId, appointment, signal) {
+    const patient = await getPatient(patientId, signal);
+    if (signal.aborted) return;
+    bindSessionPatient(patient, appointment);
+    patientPickerButton.current?.focus();
+  }
 
   const startPatientSession = useCallback(async (patientId) => {
     try {
       const patient = await getPatient(patientId);
       setSessionPatient(patient);
+      setSessionAppointment(null);
+      setPatientPickerOpen(false);
       resetForNewPatient();
       setUtterances([]);
       replaceAudioUrl(null);
@@ -793,6 +855,8 @@ export default function App() {
 
   const startNewSession = () => {
     setSessionPatient(null);
+    setSessionAppointment(null);
+    setPatientPickerOpen(false);
     resetForNewPatient();
     setUtterances([]);
     replaceAudioUrl(null);
@@ -824,18 +888,7 @@ export default function App() {
   if (!authenticated) {
     return (
       <div className="figma-login">
-        <section className="figma-login-left">
-          <div className="figma-brand login-brand"><BrandMark/><div><strong>ClinGuard AI</strong><span>Trợ lý lâm sàng</span></div></div>
-          <div className="figma-login-hero">
-            <h1>Lắng nghe – Chuẩn hóa – <span>Bảo vệ.</span></h1>
-            <p>Hệ thống trợ lý ghi bệnh án và kiểm soát an toàn kê đơn vận hành nội bộ.</p>
-            <div className="figma-workflow">
-              <div><i><WorkspaceIcon name="session"/></i><section><b>1. Ghi nhận hội thoại cục bộ</b><span>PhoWhisper nội bộ</span></section></div>
-              <div><i><WorkspaceIcon name="records"/></i><section><b>2. Chuẩn hóa bệnh án</b><span>29 mẫu Bộ Y tế</span></section></div>
-              <div><i><WorkspaceIcon name="audit"/></i><section><b>3. Lá chắn an toàn</b><span>Rà soát xác định 3 cấp</span></section></div>
-            </div>
-          </div>
-        </section>
+        <LoginBrandPanel />
         <section className="figma-login-right">
           <form className="figma-login-form" onSubmit={handleDemoLogin}>
             <h2>Đăng nhập demo</h2>
@@ -862,23 +915,24 @@ export default function App() {
   ];
 
   const steps = ["Ghi nhận hội thoại", "Xác minh bệnh án", "Kê đơn & rà soát"];
-  const activeTemplateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
   const canSaveRecord = Boolean(record && activeTemplateId && sessionPatient && !savingRecord);
   const canSavePrescription = Boolean(payloadOrders.length > 0 && sessionPatient && !savingPrescription);
+  const recordIsSaved = Boolean(record && savedRecord && savedRecord.draft === recordDraft &&
+    savedRecord.templateId === activeTemplateId && savedRecord.patientId === sessionPatient?.id);
+  const hasIncompleteOrders = orders.some((row) => !isRowComplete(row) &&
+    [row.brand_name, row.generic_name, row.dose_mg_per_day].some((value) => String(value ?? "").trim()));
+  const hasPrescriptionDraft = payloadOrders.length > 0 || hasIncompleteOrders;
+  const prescriptionIsSaved = Boolean(savedPrescription && savedPrescription.patientId === sessionPatient?.id &&
+    !hasIncompleteOrders && (!hasPrescriptionDraft || savedPrescription.draft === prescriptionDraft));
+  const canPickPatient = !sessionPatient || !(sourceLabel || transcribing || utterances.length || record || orders.length);
+  const showPatientPicker = canPickPatient && patientPickerOpen;
 
   const quickPatientPicker = (
     <div className="quick-patient-controls">
-      <select
-        className="select"
-        aria-label="Chọn nhanh bệnh nhân"
-        value=""
-        onChange={(event) => attachSessionPatient(event.target.value)}
-      >
-        <option value="" disabled>Chọn bệnh nhân…</option>
-        {patients.map((patient) => (
-          <option key={patient.id} value={patient.id}>{patient.name} · {patient.id}</option>
-        ))}
-      </select>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+        setPatientPickerOpen(true);
+        if (showPatientPicker) document.getElementById("patient-picker-heading")?.focus();
+      }}>Chọn bệnh nhân</button>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingPatient(true)}>
         + Bệnh nhân mới
       </button>
@@ -890,13 +944,32 @@ export default function App() {
       <div className="patient-context">
         <div className="patient-identity">
           <span className="patient-avatar">{sessionPatient?.name?.split(" ").slice(-2).map((part) => part[0]).join("").toUpperCase() || "PK"}</span>
-          <div><strong>{sessionPatient?.name || "Phiên khám mới"}</strong><p>{sessionPatient?.id || "Chưa chọn bệnh nhân"}{sessionPatient?.sex ? ` · ${sessionPatient.sex}` : ""}</p></div>
+          <div>
+            <strong>{sessionPatient?.name || "Phiên khám mới"}</strong>
+            <p>{sessionPatient?.id || "Chưa chọn bệnh nhân"}{sessionPatient?.sex ? ` · ${sessionPatient.sex}` : ""}</p>
+            {sessionAppointment && <p className="patient-picker-visit-meta">
+              {sessionAppointment.queue_number && <span className="workspace-badge">STT {sessionAppointment.queue_number}</span>}
+              <span>{formatAppointmentTime(sessionAppointment.scheduled_at)}</span>
+              {sessionAppointment.patient_code !== sessionPatient?.id && <span>Mã bệnh nhân trên lịch: {sessionAppointment.patient_code}</span>}
+              {sessionAppointment.source === "demo" && <span>Lịch mẫu</span>}
+            </p>}
+          </div>
         </div>
         {sessionPatient?.allergies?.length > 0 && <span className="workspace-badge danger">Dị ứng · {sessionPatient.allergies.join(", ")}</span>}
-        {!sessionPatient && <div className="workspace-header-actions"><select className="select" aria-label="Chọn bệnh nhân" value="" onChange={(event) => attachSessionPatient(event.target.value)}>
-          <option value="" disabled>Chọn bệnh nhân</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name} · {patient.id}</option>)}
-        </select><button type="button" className="figma-primary" onClick={() => setCreatingPatient(true)}><WorkspaceIcon name="plus"/> Bệnh nhân mới</button></div>}
+        {canPickPatient && <div className="workspace-header-actions">
+          <button type="button" className="btn btn-secondary patient-picker-launch" ref={patientPickerButton}
+            aria-expanded={showPatientPicker} aria-controls={showPatientPicker ? "session-patient-picker" : undefined}
+            onClick={() => setPatientPickerOpen(!showPatientPicker)}>
+            {sessionPatient ? "Đổi bệnh nhân" : "Chọn bệnh nhân"}
+          </button>
+          {!sessionPatient && <button type="button" className="figma-primary" onClick={() => {
+            setPatientPickerOpen(false);
+            setCreatingPatient(true);
+          }}><WorkspaceIcon name="plus" /> Bệnh nhân mới</button>}
+        </div>}
       </div>
+      {showPatientPicker && <PatientPicker patients={patients} patientsLoading={workspaceLoading} patientsError={workspaceError}
+        onSelect={selectPatientForVisit} onClose={() => { setPatientPickerOpen(false); patientPickerButton.current?.focus(); }} />}
       {sessionNotice && (
         <div
           className={`session-notice session-notice-${sessionNotice.type}`}
@@ -972,7 +1045,7 @@ export default function App() {
                 </button>
               )}
             </div>
-          ) : savedRecordId ? (
+          ) : recordIsSaved ? (
             <span className="action-saved-badge" role="status">✓ Đã lưu: {savedRecordId}</span>
           ) : null}
         </div>
@@ -1003,7 +1076,7 @@ export default function App() {
                   : "Nhập đầy đủ tên thuốc và tổng liều (mg/ngày > 0) cho ít nhất 1 dòng thuốc để lưu đơn."}
               </span>
             </div>
-          ) : savedPrescriptionId ? (
+          ) : prescriptionIsSaved ? (
             <span className="action-saved-badge" role="status">✓ Đã lưu: {savedPrescriptionId}</span>
           ) : null}
         </div>
@@ -1011,7 +1084,8 @@ export default function App() {
       <div className="workspace-step-footer">
         <button className="btn btn-secondary" type="button" onClick={() => sessionStep > 1 ? setSessionStep(sessionStep - 1) : setRoute("dashboard")}>{sessionStep > 1 ? "← Bước trước" : "← Tổng quan"}</button>
         {sessionStep < 3 ? <button className="figma-primary" type="button" onClick={() => setSessionStep(sessionStep + 1)}>Tiếp tục →</button>
-          : <button className="btn btn-secondary" type="button" onClick={() => setRoute("dashboard")}>Hoàn tất phiên khám</button>}
+          : <button className="btn btn-secondary" type="button" disabled={savingRecord || savingPrescription}
+              onClick={() => setVisitCompletionOpen(true)}>Hoàn tất phiên khám</button>}
       </div>
     </section>
   );
@@ -1057,6 +1131,15 @@ export default function App() {
       {route === "dashboard" && (
         <WorkspaceOverview patients={patients} records={records} prescriptions={prescriptions}
           auditEntries={auditEntries} queue={queue} loading={workspaceLoading} error={workspaceError}
+          recordReminders={accountSettings.preferences.recordReminders}
+          unfinishedVisit={accountSettings.preferences.visitReminders && !visitCompleted && Boolean(sessionPatient || utterances.length || record || orders.length)}
+          onResumeVisit={() => setRoute("session")}
+          updateVersion={accountSettings.preferences.productUpdates && accountSettings.seenVersion !== appVersion ? appVersion : null}
+          onDismissUpdate={() => {
+            const next = { ...accountSettings, seenVersion: appVersion };
+            try { saveAccountSettings(doctorId, next); } catch { /* Dismiss for this session. */ }
+            setAccountSettings(next);
+          }}
           onNavigate={(target) => target === "session" ? startNewSession() : setRoute(target)}
           onDetail={(type, item) => setDetail({ type, item })} />
       )}
@@ -1106,37 +1189,69 @@ export default function App() {
     </>
   );
 
+  const inSettings = route === "settings";
+  const workspaceRoute = inSettings ? workspaceRouteBeforeSettings : route;
+  const accountDisplay = getAccountDisplay(accountSettings.profile);
+
   return (
     <div className="figma-app">
       <aside className="figma-sidebar">
         <div className="figma-brand">
-          <BrandMark/>
+          <BrandMark />
           <div><strong>ClinGuard AI</strong><span>Trợ lý lâm sàng</span></div>
         </div>
         <nav>
           {nav.map(([key, label]) => (
-            <button type="button" key={key} className={route === key || (route === "patient-detail" && key === "patients") ? "active" : ""} onClick={() => setRoute(key)}>
+            <button type="button" key={key} className={workspaceRoute === key || (workspaceRoute === "patient-detail" && key === "patients") ? "active" : ""} onClick={() => setRoute(key)}>
               <WorkspaceIcon name={key} />{label}
             </button>
           ))}
         </nav>
         <div className="figma-doctor">
-          <details><summary><span className="doctor-caption"><span className="patient-avatar">BS</span><span><strong>Bác sĩ</strong><small>{doctorId}</small></span></span><WorkspaceIcon name="settings"/></summary>
-            <label>Mã bác sĩ<input aria-label="Mã bác sĩ" value={doctorId} onChange={(event) => setDoctorId(event.target.value)} /></label></details>
-          <button type="button" className="figma-logout-btn" onClick={handleLogout}>
-            <WorkspaceIcon name="logout" size={17}/>
-            <span>Đăng xuất</span>
+          <button type="button" className="account-settings-entry" aria-label="Tài khoản & Cài đặt"
+            aria-current={inSettings ? "page" : undefined} onClick={() => {
+              if (inSettings) return;
+              setWorkspaceRouteBeforeSettings(route);
+              setRoute("settings");
+            }}>
+            <span className="patient-avatar" aria-hidden="true">{accountDisplay.initials}</span>
+            <span><strong>{accountDisplay.name}</strong><small>{doctorId}</small></span>
+            <AccountSettingsIcon name="settings" />
           </button>
         </div>
       </aside>
-      <main className="figma-main">
+      <main className={`figma-main${inSettings ? " account-settings-main" : ""}`}>
         {(health.state === "offline" || (health.state !== "offline" && templatesError)) && (
           <div className="app-banner banner-danger" role="alert">
             {health.state === "offline" ? `Không kết nối backend nội bộ tại ${API_BASE_URL}.` : templatesError}
           </div>
         )}
-        {route === "session" ? sessionView : dataView}
+        {route === "dashboard" && visitCompleted && sessionPatient && (
+          <div className="session-notice session-notice-success visit-completed-notice" role="status">
+            <div><strong>Đã hoàn tất phiên khám</strong><p>{sessionPatient.name} · {sessionPatient.id}</p></div>
+          </div>
+        )}
+        {route === "session" && sessionView}
+        {inSettings && <AccountSettings key={doctorId} settings={accountSettings}
+          onSave={updateAccountSettings} onRequestLogout={() => setConfirmLogout(true)} />}
+        {route !== "session" && !inSettings && dataView}
       </main>
+      {route === "session" && visitCompletionOpen && <VisitCompletionDialog patient={sessionPatient}
+        recordSaved={recordIsSaved} prescriptionSaved={prescriptionIsSaved} hasPrescriptionDraft={hasPrescriptionDraft}
+        hasIncompleteOrders={hasIncompleteOrders} onClose={() => setVisitCompletionOpen(false)}
+        onReturnToSave={(step) => {
+          setVisitCompletionOpen(false);
+          setSessionStep(step);
+          requestAnimationFrame(() => document.querySelector(".workspace-steps [aria-current='step']")?.focus());
+        }}
+        onComplete={() => {
+          setVisitCompletionOpen(false);
+          setVisitCompleted(true);
+          setRoute("dashboard");
+        }} />}
+      {confirmLogout && <AccountSettingsDialog title="Đăng xuất tài khoản?"
+        message="Bạn sẽ kết thúc phiên đăng nhập hiện tại. Hãy kiểm tra và lưu các thay đổi đang thực hiện trước khi đăng xuất."
+        onClose={() => setConfirmLogout(false)} onConfirm={handleLogout} />}
       <ClinicalDetail detail={detail} patients={patients} records={records} prescriptions={prescriptions}
         onStatusChange={async (type, id) => {
           const result = await (type === "record" ? approveRecord(id) : reviewPrescription(id));

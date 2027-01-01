@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import threading
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,6 +128,53 @@ class TestSeed:
         assert from_db_result == from_seed_result
         assert from_db_result["crcl_ml_min"] == pytest.approx(26.67)
         assert from_db_result["can_print_directly"] is False
+
+
+def test_appointment_import_and_revalidated_selection(pg_session):
+    source = f"test-{uuid4().hex}"
+    endpoint = f"/api/appointments/{source}/HIS-42"
+    payload = {
+        "patient_code": "HIS-AN",
+        "patient_name": "Bệnh nhân thử nghiệm",
+        "patient_id": None,
+        "scheduled_at": "2040-06-03T18:15:00+00:00",
+        "queue_number": None,
+        "status": "booked",
+    }
+    main.app.dependency_overrides[main.get_db] = lambda: pg_session
+    try:
+        with TestClient(main.app) as client:
+            created = client.put(endpoint, json=payload)
+            assert created.status_code == 200, created.text
+            appointment_id = created.json()["id"]
+            selection = f"/api/appointments/{appointment_id}/selection"
+            assert client.get(selection).status_code == 409
+
+            scheduled = client.get("/api/appointments", params={"day": "2040-06-04"}).json()
+            assert any(row["id"] == appointment_id for row in scheduled)
+            previous_day = client.get("/api/appointments", params={"day": "2040-06-03"}).json()
+            assert all(row["id"] != appointment_id for row in previous_day)
+
+            checked_in = {**payload, "status": "checked_in", "queue_number": "A-017"}
+            assert client.put(endpoint, json=checked_in).status_code == 200
+            assert client.get(selection).status_code == 409
+            assert client.put(endpoint, json={**checked_in, "patient_id": "UNKNOWN"}).status_code == 422
+
+            matched = client.put(endpoint, json={**checked_in, "patient_id": "BN-MOCK-001"})
+            assert matched.status_code == 200, matched.text
+            assert matched.json()["id"] == appointment_id
+            assert matched.json()["patient_display_name"] == "Nguyễn Văn An"
+            confirmed = client.get(selection)
+            assert confirmed.status_code == 200, confirmed.text
+            assert confirmed.json()["patient_id"] == "BN-MOCK-001"
+            assert confirmed.json()["patient_code"] == "HIS-AN"
+            assert confirmed.json()["queue_number"] == "A-017"
+
+            assert client.put(endpoint, json={**checked_in, "status": "cancelled"}).status_code == 200
+            assert client.get(selection).status_code == 409
+            assert client.put(endpoint, json={**payload, "scheduled_at": "2040-06-04T01:15:00"}).status_code == 422
+    finally:
+        main.app.dependency_overrides.pop(main.get_db, None)
 
 
 class TestAuditOnPostgres:

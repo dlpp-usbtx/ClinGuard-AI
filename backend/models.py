@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -185,3 +186,20 @@ class QueueTicket(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="Chờ khám")
     room: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class Appointment(Base):
+    __tablename__ = "appointments"
+    __table_args__ = (UniqueConstraint("source", "external_id"), {"schema": "clinical"})
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    patient_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    patient_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    patient_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("clinical.patients.id", ondelete="SET NULL"), nullable=True
+    )
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    queue_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)

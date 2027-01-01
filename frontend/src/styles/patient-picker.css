@@ -1,0 +1,114 @@
+.session-patient-picker {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.patient-picker-header,
+.patient-picker-selection {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.patient-picker-header h2 { font-size: 21px; line-height: 1.25; }
+.patient-picker-header p, .patient-picker-selection p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.patient-picker-launch { min-width: 156px; }
+.patient-picker-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.patient-picker-sources button {
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.patient-picker-sources button[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--brand-dark);
+  font-weight: 700;
+}
+
+.session-patient-picker form { display: grid; gap: 14px; min-width: 0; }
+.patient-picker-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr);
+  gap: 10px;
+}
+.patient-picker-filters.directory { grid-template-columns: minmax(0, 1fr); }
+.patient-picker-filters label { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; }
+.patient-picker-filters :is(input, select) { min-width: 0; min-height: 40px; }
+
+.patient-picker-list { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.patient-picker-row {
+  display: grid;
+  grid-template-columns: 18px minmax(54px, .26fr) minmax(58px, .32fr) minmax(0, 1fr) 116px;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 12px;
+}
+.patient-picker-list.directory .patient-picker-row { grid-template-columns: 18px minmax(0, 1fr) 116px; }
+.patient-picker-columns { border-radius: 8px 8px 0 0; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.patient-picker-choice { min-height: 60px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.patient-picker-choice:has(input:checked) { background: var(--brand-soft); box-shadow: inset 2px 0 var(--brand); }
+.patient-picker-choice input { width: 15px; height: 15px; margin: 0; accent-color: var(--brand); }
+.patient-picker-ticket { color: var(--brand-dark); font-size: 16px; overflow-wrap: anywhere; }
+.patient-picker-choice time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.patient-picker-name { min-width: 0; overflow-wrap: anywhere; }
+.patient-picker-name strong, .patient-picker-name small { display: block; }
+.patient-picker-name small { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.patient-picker-status { justify-self: start; padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; }
+.patient-picker-status.ready { background: var(--brand-soft); color: var(--brand-dark); }
+.patient-picker-status.wait { background: var(--warning-bg); color: var(--warning-dark); }
+.patient-picker-status.review { background: var(--critical-bg); color: var(--critical-dark); }
+
+.patient-picker-message {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.patient-picker-error { color: var(--critical-dark); }
+.patient-picker-selection { padding: 12px; border-radius: 8px; background: var(--brand-soft); }
+.patient-picker-selection > div { min-width: 0; overflow-wrap: anywhere; }
+.patient-picker-selection button:disabled { opacity: .55; }
+.patient-picker-visit-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; overflow-wrap: anywhere; }
+.patient-picker-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 540px) {
+  .session-patient-picker { padding: 12px; }
+  .patient-picker-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .patient-picker-filters label:last-child { grid-column: 1 / -1; }
+  .patient-picker-row { grid-template-columns: 16px 47px 43px minmax(0, 1fr); gap: 6px; padding-inline: 7px; }
+  .patient-picker-list.directory .patient-picker-row { grid-template-columns: 16px minmax(0, 1fr); }
+  .patient-picker-columns span:last-child { display: none; }
+  .patient-picker-choice .patient-picker-status { grid-column: 4; }
+  .patient-picker-list.directory .patient-picker-status { grid-column: 2; }
+  .patient-picker-ticket { font-size: 14px; }
+  .patient-picker-choice time { font-size: 12px; }
+  .patient-picker-selection { flex-direction: column; align-items: stretch; }
+}

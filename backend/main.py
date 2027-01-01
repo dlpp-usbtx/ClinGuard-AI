@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 import asr
 import audit_log
+from appointments import router as appointment_router
 from models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
 from config import settings
 from db import get_db, ping_db
@@ -59,6 +60,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(appointment_router)
 
 
 # ---------------------------------------------------------------------------

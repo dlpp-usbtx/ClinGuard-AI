@@ -1,0 +1,241 @@
+.figma-login-left {
+  --login-ink: #162e35;
+  --login-teal: #087c78;
+  --login-accent: #075e58;
+  --login-surface: #def4f1;
+  --panel-margin: clamp(12px, 1.25vw, 18px);
+  --panel-padding: clamp(24px, 3.06vw, 44px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 600px;
+  margin: var(--panel-margin) 0 var(--panel-margin) var(--panel-margin);
+  padding: var(--panel-padding);
+  border-radius: 22px;
+  background-color: var(--login-surface);
+  background-image: url('../assets/login-medical-background.png');
+  background-position: center 36%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  color: var(--login-ink);
+}
+
+.login-intro {
+  position: relative;
+}
+
+.login-intro::before {
+  --photo-fade: clamp(48px, 8vh, 88px);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: calc(-1 * var(--panel-padding)) calc(-1 * var(--photo-fade));
+  inset-inline: calc(-1 * var(--panel-padding));
+  background: linear-gradient(to bottom, var(--login-surface) calc(100% - var(--photo-fade)), transparent);
+  pointer-events: none;
+}
+
+.figma-login-left .login-brand {
+  gap: 14px;
+  min-height: 60px;
+  margin-bottom: clamp(24px, 4.2vh, 42px);
+  padding: 0;
+}
+
+.figma-login-left .login-brand strong {
+  font-size: clamp(22px, 2.1vw, 30px);
+  font-weight: 600;
+}
+
+.figma-login-left .login-brand span:not(.figma-brand-mark) {
+  margin-top: 2px;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.login-hero h1 {
+  font-size: clamp(30px, 3.61vw, 52px);
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: -.025em;
+}
+
+.login-hero p {
+  margin-top: 12px;
+  font-size: clamp(16px, 1.39vw, 20px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.login-workflow {
+  --workflow-gap: clamp(32px, 3vw, 44px);
+  --workflow-arrow-size: clamp(26px, 2.5vw, 36px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .92fr) minmax(0, 1.07fr);
+  gap: var(--workflow-gap);
+  margin: auto 0 0;
+  padding: clamp(115px, 21vh, 230px) 0 0;
+  list-style: none;
+}
+
+.login-workflow-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 116px;
+  padding: clamp(8px, 1vw, 14px);
+  border: 1px solid #d4e4e4;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.login-workflow-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  font-size: clamp(14px, 1.15vw, 16px);
+  line-height: 20px;
+}
+
+.login-workflow-heading svg,
+.login-safety-checks svg {
+  flex-shrink: 0;
+  color: var(--login-teal);
+}
+
+.login-workflow-arrow {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 1px + var(--workflow-gap) / 2);
+  display: grid;
+  place-items: center;
+  width: var(--workflow-arrow-size);
+  height: var(--workflow-arrow-size);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--login-accent);
+  color: #fff;
+  box-shadow: 0 1px 5px rgb(22 46 53 / 24%);
+  transform: translate(-50%, -50%);
+}
+
+.login-workflow-arrow svg {
+  width: 68%;
+  height: 68%;
+  stroke-width: 2.8;
+}
+
+.login-waveform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1px, .2vw, 3px);
+  min-height: 38px;
+}
+
+.login-waveform span {
+  flex: 0 1 3px;
+  min-width: 1px;
+  border-radius: 2px;
+  background: var(--login-teal);
+}
+
+.login-record-lines,
+.login-safety-checks {
+  display: grid;
+  gap: 4px;
+}
+
+.login-record-lines span,
+.login-safety-checks span {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: #a6c4c6;
+}
+
+.login-record-lines span:nth-child(1) { width: 79%; }
+.login-record-lines span:nth-child(2) { width: 90%; }
+.login-record-lines span:nth-child(3) { width: 65%; }
+
+.login-safety-checks div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.login-safety-checks span { width: 58%; }
+.login-safety-checks div:last-child span { width: 66%; }
+
+.login-accountability {
+  align-self: flex-start;
+  margin-top: clamp(16px, 2.6vh, 26px);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--login-accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 23px;
+}
+
+@media (max-width: 900px) {
+  .figma-login-left {
+    min-height: clamp(550px, 85vw, 720px);
+    margin-right: var(--panel-margin);
+  }
+
+  .login-hero h1 {
+    font-size: clamp(30px, 6vw, 52px);
+  }
+}
+
+@media (max-width: 560px) {
+  .figma-login-left {
+    --panel-padding: 18px;
+  }
+
+  .login-workflow {
+    --workflow-gap: 24px;
+    --workflow-arrow-size: 22px;
+  }
+
+  .login-workflow-card {
+    gap: 8px;
+    min-height: 108px;
+    padding: 7px;
+  }
+
+  .login-workflow-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-height: 48px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+
+  .login-workflow-heading svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .login-waveform,
+  .login-waveform span {
+    max-height: 30px;
+  }
+
+  .login-waveform {
+    min-height: 30px;
+  }
+
+  .login-accountability {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
