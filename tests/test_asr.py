@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import wave
 
 import numpy as np
 import pytest
@@ -307,3 +308,18 @@ def test_optional_general_vocabulary_prompt_reaches_asr(monkeypatch):
     monkeypatch.setattr(asr, "_find_speech_regions", lambda _audio: [{"start": 0, "end": 16000}])
     assert asr.transcribe_file("unused.wav") == []
     assert captured["initial_prompt"] == "Penicillin, Warfarin, creatinin."
+
+
+def test_decode_audio_accepts_a_wav_file(tmp_path):
+    wav_path = tmp_path / "short.wav"
+    with wave.open(str(wav_path), "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(16000)
+        wav_file.writeframes(b"\x00\x00" * 16000)
+
+    audio = asr._decode_audio(str(wav_path))
+
+    assert audio.shape == (16000,)
+    assert audio.dtype == np.float32
+    assert np.isfinite(audio).all()
