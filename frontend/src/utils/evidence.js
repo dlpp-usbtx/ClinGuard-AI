@@ -37,6 +37,18 @@ export function collectEvidence(record, template) {
     });
   };
 
+  if (record.fields && template?.form_sections?.length) {
+    for (const section of template.form_sections) {
+      for (const field of section.fields) {
+        const value = record.fields[field.key];
+        for (const entity of Array.isArray(value) ? value : [value]) {
+          if (entity?.quote) push(field.key, field.label, entity);
+        }
+      }
+    }
+    return items;
+  }
+
   push("chief_complaint", CORE_FIELD_LABELS.chief_complaint, record.chief_complaint);
   push(
     "history_of_present_illness",

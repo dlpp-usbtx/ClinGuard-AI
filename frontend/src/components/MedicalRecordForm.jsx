@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collectEvidence } from "../utils/evidence.js";
 import { calculateBmi } from "../utils/anthropometrics.js";
+import SectionRecordForm from "./SectionRecordForm.jsx";
+import RecordEvidence from "./RecordEvidence.jsx";
 
 const LIST_FIELDS = [
   {
@@ -44,55 +46,6 @@ function parseIcdCodes(text) {
 }
 
 /** Provenance chip: verified (green), unverified warning (amber border), or manual entry. */
-function Evidence({ entity, onFocus, active }) {
-  if (!entity) return null;
-  const quote = String(entity.quote || "").trim();
-  const verified = entity.verified === true;
-  const canFocus = Boolean(quote && entity.utterance_id);
-
-  if (!quote) {
-    return (
-      <div className="evidence evidence-manual">
-        <span className="evidence-icon" aria-hidden="true">✎</span>
-        <span className="evidence-text">
-          <span className="evidence-label">Bác sĩ nhập thủ công — không có trích dẫn hội thoại</span>
-        </span>
-      </div>
-    );
-  }
-
-  const className = `evidence ${verified ? "evidence-verified" : "evidence-unverified"}${
-    active ? " evidence-active" : ""
-  }`;
-  const content = (
-    <>
-      <span className="evidence-icon" aria-hidden="true">{verified ? "✓" : "⚠"}</span>
-      <span className="evidence-text">
-        <span className="evidence-label">
-          {verified
-            ? `Đã kiểm chứng nguyên văn • ${entity.utterance_id}`
-            : `Chưa kiểm chứng — không tìm thấy nguyên văn trong hội thoại (${entity.utterance_id || "?"})`}
-        </span>
-        <q className="evidence-quote">{entity.quote}</q>
-      </span>
-    </>
-  );
-
-  if (canFocus) {
-    return (
-      <button
-        type="button"
-        className={className}
-        onClick={() => onFocus(entity.utterance_id)}
-        title="Bấm để xem nguyên văn trong hội thoại bên trái"
-      >
-        {content}
-      </button>
-    );
-  }
-  return <div className={className}>{content}</div>;
-}
-
 /** Single optional grounded entity (chief complaint, HPI, specialty add-on). */
 function EntityField({
   label,
@@ -141,7 +94,7 @@ function EntityField({
         onChange={(event) => onChangeValue(event.target.value)}
         placeholder="Chưa có thông tin"
       />
-      <Evidence entity={entity} onFocus={onFocus} active={active} />
+      <RecordEvidence entity={entity} onFocus={onFocus} active={active} />
     </div>
   );
 }
@@ -194,7 +147,7 @@ function EntityList({
                 ✕
               </button>
             </div>
-            <Evidence entity={entity} onFocus={onFocus} active={active} />
+            <RecordEvidence entity={entity} onFocus={onFocus} active={active} />
           </div>
         );
       })}
@@ -233,6 +186,7 @@ export default function MedicalRecordForm({
   const evidence = useMemo(() => collectEvidence(record, template), [record, template]);
   const verifiedCount = evidence.filter((item) => item.verified).length;
   const unverifiedCount = evidence.length - verifiedCount;
+  const templateCode = template?.source_code || template?.official_code;
 
   const heading = (
     <div className="card-head">
@@ -242,7 +196,9 @@ export default function MedicalRecordForm({
           {record?.template_name ? <span className="title-soft">— {record.template_name}</span> : null}
         </h2>
         <p className="card-sub">
-          Trích xuất theo mẫu Bộ Y tế • mỗi thông tin neo vào trích dẫn nguyên văn của hội thoại
+          {templateCode
+            ? "Kiểm tra nội dung trích từ hội thoại và bổ sung các mục còn thiếu."
+            : "Trích xuất từ hội thoại với trích dẫn đối chiếu"}
         </p>
       </div>
       {record && (
@@ -265,7 +221,7 @@ export default function MedicalRecordForm({
               Bệnh án điện tử{" "}
               {template?.name ? <span className="title-soft">— {template.name}</span> : null}
             </h2>
-            <p className="card-sub">Local LLM + kiểm chứng chuỗi con (verify_quotes)</p>
+            <p className="card-sub">Đang đối chiếu dữ liệu với hội thoại</p>
           </div>
           <span className="pill pill-brand">Đang trích xuất</span>
         </div>
@@ -274,9 +230,8 @@ export default function MedicalRecordForm({
           <div>
             <strong>Đang trích xuất &amp; kiểm chứng bệnh án…</strong>
             <p>
-              Local LLM điền đúng các mục của mẫu {template?.name || "Bộ Y tế"}, sau đó từng trích dẫn
-              được đối chiếu chuỗi con với hội thoại gốc. Mục nào không có trong hội thoại sẽ để trống
-              (null).
+              Các mục của mẫu {template?.name || "đã chọn"} sẽ được điền khi có trích dẫn từ hội thoại.
+              Bạn có thể bổ sung các mục còn trống sau khi trích xuất.
             </p>
           </div>
         </div>
@@ -321,7 +276,7 @@ export default function MedicalRecordForm({
               Bệnh án điện tử{" "}
               {template?.name ? <span className="title-soft">— {template.name}</span> : null}
             </h2>
-            <p className="card-sub">Phần I Hành chính • Lý do vào viện • Bệnh sử • Tiền sử • Khám bệnh • ICD-10 • Mục đặc thù</p>
+            {templateCode && <p className="card-sub">Mẫu {templateCode} · {template.source}</p>}
           </div>
         </div>
         <div className="record-state record-state-empty">
@@ -329,11 +284,21 @@ export default function MedicalRecordForm({
             <strong>Chưa có bệnh án để hiển thị</strong>
             <p>
               {hasUtterances
-                ? "Chọn mẫu bệnh án Bộ Y tế ở trên để trích xuất hội thoại theo đúng cấu trúc mẫu."
+                ? "Chọn mẫu bệnh án ở trên để trích xuất hội thoại theo đúng cấu trúc mẫu."
                 : "Hãy chọn mẫu bệnh án ở Bước 1, sau đó ghi âm hoặc tải tệp .wav. Hệ thống sẽ trích xuất và neo từng thông tin vào nguyên văn hội thoại."}
             </p>
           </div>
         </div>
+      </section>
+    );
+  }
+
+  if (template?.form_sections?.length && record.fields) {
+    return (
+    <section className="card record-card" aria-labelledby="record-heading">
+        {heading}
+        <SectionRecordForm key={template.template_id} template={template} record={record}
+          onChange={onChange} onFocus={onFocusUtterance} activeUtteranceId={activeUtteranceId} />
       </section>
     );
   }

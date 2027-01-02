@@ -12,6 +12,7 @@ trigger protecting ``audit.audit_logs``.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +71,14 @@ def install_append_only_guard(conn) -> None:
     # psycopg2 sends the batch with the simple query protocol, so the plpgsql
     # function body and the trigger creation can be executed together.
     conn.execute(text(APPEND_ONLY_DDL))
+
+
+def upsert_medical_record_template(conn, row) -> None:
+    stmt = pg_insert(MedicalRecordTemplate).values(**row)
+    conn.execute(stmt.on_conflict_do_update(
+        index_elements=["template_id"],
+        set_={key: value for key, value in row.items() if key != "template_id"},
+    ))
 
 
 def seed_all(bind: Engine | None = None) -> Dict[str, int]:
@@ -164,19 +173,8 @@ def seed_all(bind: Engine | None = None) -> Dict[str, int]:
         if CROSS_ALLERGIES:
             conn.execute(CrossAllergy.__table__.insert(), CROSS_ALLERGIES)
 
-        # --- 29 MoH templates (upsert) --------------------------------------
         for row in MEDICAL_RECORD_TEMPLATES:
-            stmt = pg_insert(MedicalRecordTemplate).values(**row)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=["template_id"],
-                set_={
-                    "name": row["name"],
-                    "specialty": row["specialty"],
-                    "schema_json": row["schema_json"],
-                    "is_active": row["is_active"],
-                },
-            )
-            conn.execute(stmt)
+            upsert_medical_record_template(conn, row)
 
         # --- append-only guard on audit.audit_logs --------------------------
         install_append_only_guard(conn)
@@ -191,6 +189,17 @@ def seed_all(bind: Engine | None = None) -> Dict[str, int]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Nạp dữ liệu mẫu của ClinGuard AI vào PostgreSQL.")
+    templates = {row["template_id"]: row for row in MEDICAL_RECORD_TEMPLATES}
+    parser.add_argument("--medical-record-template", choices=templates, metavar="TEMPLATE_ID", action="append")
+    args = parser.parse_args()
+    if args.medical_record_template:
+        with db_module.engine.begin() as conn:
+            for template_id in dict.fromkeys(args.medical_record_template):
+                upsert_medical_record_template(conn, templates[template_id])
+        print(f"[seed] Đã nạp {len(set(args.medical_record_template))} mẫu bệnh án")
+        return
+
     counts = seed_all()
     database = db_module.engine.url.render_as_string(hide_password=True)
     print(f"[seed] PostgreSQL: {database}")

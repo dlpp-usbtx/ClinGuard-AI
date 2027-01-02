@@ -8,12 +8,13 @@ from __future__ import annotations
 import logging
 import json
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi import Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -26,10 +27,12 @@ from clinguard.core.config import settings
 from clinguard.core.db import get_db, ping_db
 from clinguard.extraction.extractor import ExtractorError, extract_medical_record
 from clinguard.knowledge.knowledge import KnowledgeBase
+from clinguard.knowledge.folder_templates import FOLDER_RECORD_TEMPLATES
 from clinguard.clinical.safety_engine import check_prescription as run_prescription_check
 from clinguard.core.schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
+    ExtractedSectionRecord,
     HealthResponse,
     OverrideLogRequest,
     OverrideLogResponse,
@@ -117,7 +120,7 @@ def _list_templates(db: Session) -> List[TemplateSummary]:
                 status_code=503,
                 detail="Bảng knowledge.medical_record_templates chưa có dữ liệu. Chạy: python data/seed_drugs.py",
             )
-        logger.warning("Bảng medical_record_templates trống — dùng 29 mẫu seed trong bộ nhớ.")
+        logger.warning("Bảng medical_record_templates trống — dùng mẫu bệnh án seed.")
     except HTTPException:
         raise
     except SQLAlchemyError as exc:
@@ -161,9 +164,23 @@ def health():
 
 
 @app.get("/api/templates", response_model=List[TemplateSummary])
-def get_templates(db: Session = Depends(get_db)):
-    """List the 29 Ministry-of-Health standard medical record templates."""
-    return _list_templates(db)
+def get_templates(include_legacy: bool = False, db: Session = Depends(get_db)):
+    """List medical record templates available for new visits."""
+    templates = _list_templates(db)
+    return templates if include_legacy else [template for template in templates if template.source_code]
+
+
+@app.get("/api/templates/{template_id}/source")
+def get_template_source(template_id: str):
+    template = next((item for item in FOLDER_RECORD_TEMPLATES if item["template_id"] == template_id), None)
+    if template is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp Word của mẫu bệnh án.")
+    filename = template["schema_json"]["source_file"]
+    directory = Path(__file__).resolve().parents[1] / "data" / "medical_record_template" / "Mau HSBA" / "Phu luc 2. Mau benh an"
+    path = directory / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Tệp Word của mẫu bệnh án chưa có trên máy chủ.")
+    return FileResponse(path, filename=filename)
 
 
 async def _read_wav_upload(file: UploadFile) -> bytes:
@@ -211,7 +228,7 @@ async def transcribe_stream(file: UploadFile = File(...)):
     )
 
 
-@app.post("/api/extract", response_model=ExtractedMedicalRecord)
+@app.post("/api/extract", response_model=ExtractedSectionRecord | ExtractedMedicalRecord)
 def extract(request: ExtractRequest, db: Session = Depends(get_db)):
     """Extract a grounded medical record for the selected MoH template.
 

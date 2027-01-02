@@ -42,6 +42,7 @@ import {
 } from "./api/client.js";
 import { buildOrderPayloads, isRowComplete } from "./utils/prescription.js";
 import { calculateBmi } from "./utils/anthropometrics.js";
+import { sectionDemographics, sectionEntities, sectionRecordForSave } from "./utils/sectionRecord.js";
 import { uid } from "./utils/text.js";
 
 const EMPTY_DEMOGRAPHICS = {
@@ -76,22 +77,24 @@ function patientDemographics(patient) {
 function clinicalContext(record, patient) {
   const base = patientDemographics(patient);
   const demographics = { ...base };
+  const recordDemographics = record?.fields ? sectionDemographics(record) : record?.demographics;
   for (const key of Object.keys(base)) {
-    const value = record?.demographics?.[key];
+    const value = recordDemographics?.[key];
     if (value != null) demographics[key] = value;
   }
-  const allergies = [...(record?.allergies || [])];
+  const allergies = record?.fields ? sectionEntities(record.fields.allergies) : [...(record?.allergies || [])];
   for (const entry of patient?.allergies || []) {
     const value = typeof entry === "string" ? entry : entry?.value;
     if (value && !allergies.some((a) => a.value?.trim().toLowerCase() === value.trim().toLowerCase())) {
       allergies.push({ value, quote: "", utterance_id: "", verified: false });
     }
   }
-  return { demographics, allergies, current_meds: record?.current_meds || [] };
+  const currentMeds = record?.fields ? sectionEntities(record.fields.current_meds) : record?.current_meds || [];
+  return { demographics, allergies, current_meds: currentMeds };
 }
 
 function fillPatientDemographics(record, patient) {
-  if (!record || !patient) return record;
+  if (!record || !patient || record.fields) return record;
   const { age, sex } = patientDemographics(patient);
   const demographics = record.demographics || {};
   return {
@@ -105,6 +108,9 @@ function fillPatientDemographics(record, patient) {
 }
 
 function createEmptyRecord(template, patient) {
+  if (template?.form_sections?.length) {
+    return { template_id: template.template_id, template_name: template.name, fields: {} };
+  }
   const demographics = patientDemographics(patient);
   const specialtyFields = {};
   for (const field of template?.add_on_fields || []) {
@@ -637,7 +643,8 @@ export default function App() {
     },
   });
 
-  const activeTemplateId = selectedTemplateId || record?.template_id || templates[0]?.template_id;
+  const firstFolderTemplate = templates.find((template) => template.source_code && template.is_active);
+  const activeTemplateId = selectedTemplateId || record?.template_id || firstFolderTemplate?.template_id;
 
   const handleSaveRecord = useCallback(async () => {
     const templateId = activeTemplateId;
@@ -662,19 +669,22 @@ export default function App() {
     try {
       const id = uid("rec");
       const recordDemographics = record.demographics || {};
-      await createRecord({
-        id,
-        patient_id: sessionPatient.id,
-        template_id: templateId,
-        status: "Nháp",
-        data: {
+      const data = record.fields
+        ? sectionRecordForSave(record)
+        : {
           ...record,
           demographics: {
             ...recordDemographics,
             height_cm: recordDemographics.height_cm ?? null,
             bmi: calculateBmi(recordDemographics.weight_kg, recordDemographics.height_cm),
           },
-        },
+        };
+      await createRecord({
+        id,
+        patient_id: sessionPatient.id,
+        template_id: templateId,
+        status: "Nháp",
+        data,
       });
       if (generation !== liveGeneration.current || sessionPatientRef.current?.id !== sessionPatient.id) return;
       setSavedRecord({ id, draft: recordDraft, templateId, patientId: sessionPatient.id });
@@ -930,7 +940,8 @@ export default function App() {
   ];
 
   const steps = ["Ghi nhận hội thoại", "Xác minh bệnh án", "Kê đơn & rà soát"];
-  const canSaveRecord = Boolean(record && activeTemplateId && sessionPatient && !savingRecord);
+  const waitingForOfficialRecord = Boolean((selectedTemplate?.source_code || selectedTemplate?.official_code) && (transcribing || extracting));
+  const canSaveRecord = Boolean(record && activeTemplateId && sessionPatient && !savingRecord && !waitingForOfficialRecord);
   const canSavePrescription = Boolean(payloadOrders.length > 0 && sessionPatient && !savingPrescription);
   const recordIsSaved = Boolean(record && savedRecord && savedRecord.draft === recordDraft &&
     savedRecord.templateId === activeTemplateId && savedRecord.patientId === sessionPatient?.id);
@@ -1034,7 +1045,7 @@ export default function App() {
           onStartLive={beginLiveTranscript} onSpeakerChange={changeSpeaker} />
       </div>
       <div className="workspace-step-content" hidden={sessionStep !== 2}>
-        <MedicalRecordForm record={record} template={selectedTemplate} extracting={extracting} extractError={extractError}
+        <MedicalRecordForm record={record} template={selectedTemplate} extracting={extracting || waitingForOfficialRecord} extractError={extractError}
           hasUtterances={utterances.length > 0} onRetry={handleRetryExtract} onChange={setRecord}
           onFocusUtterance={(id) => { handleSelectUtterance(id); setSessionStep(1); }} activeUtteranceId={activeUtteranceId} />
         <div className="action-row session-action-bar">
@@ -1054,15 +1065,15 @@ export default function App() {
           ) : !record ? (
             <div className="action-hint" role="status">
               <span>
-                {extracting
+                {extracting || waitingForOfficialRecord
                   ? "Đang trích xuất bệnh án từ hội thoại…"
                   : "Chưa có nội dung bệnh án — trích xuất từ Bước 1 hoặc"}
               </span>
-              {!extracting && (
+              {!extracting && !waitingForOfficialRecord && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setRecord(createEmptyRecord(selectedTemplate || templates[0], sessionPatient))}
+                  onClick={() => setRecord(createEmptyRecord(selectedTemplate || firstFolderTemplate, sessionPatient))}
                 >
                   Tạo bệnh án nhập tay
                 </button>
@@ -1275,7 +1286,7 @@ export default function App() {
       {confirmLogout && <AccountSettingsDialog title="Đăng xuất tài khoản?"
         message="Bạn sẽ kết thúc phiên đăng nhập hiện tại. Hãy kiểm tra và lưu các thay đổi đang thực hiện trước khi đăng xuất."
         onClose={() => setConfirmLogout(false)} onConfirm={handleLogout} />}
-      <ClinicalDetail detail={detail} patients={patients} records={records} prescriptions={prescriptions}
+      <ClinicalDetail detail={detail} patients={patients} records={records} prescriptions={prescriptions} templates={templates}
         onStatusChange={async (type, id) => {
           const result = await (type === "record" ? approveRecord(id) : reviewPrescription(id));
           const update = (items) => items.map((item) => item.id === id ? { ...item, status: result.status } : item);

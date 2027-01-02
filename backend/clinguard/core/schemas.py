@@ -49,6 +49,12 @@ class ExtractedMedicalRecord(BaseModel):
     specialty_fields: Dict[str, Optional[GroundedEntity]] = Field(default_factory=dict)  # Các mục riêng theo đúng mẫu Bộ Y tế
 
 
+class ExtractedSectionRecord(BaseModel):
+    template_id: str
+    template_name: str
+    fields: Dict[str, GroundedEntity | List[GroundedEntity]] = Field(default_factory=dict)
+
+
 class DrugOrderItem(BaseModel):
     brand_name: str            # VD: "Augmentin 625mg"
     generic_name: str          # VD: "Amoxicillin"
@@ -104,6 +110,26 @@ class AddOnFieldDef(BaseModel):
     hint: Optional[str] = None
 
 
+class FormOption(BaseModel):
+    value: str
+    label: str
+
+
+class FormFieldDef(BaseModel):
+    key: str
+    label: str
+    kind: Literal["text", "textarea", "number", "integer", "select", "date", "datetime-local", "list", "calculated"]
+    extract: bool = False
+    options: List[FormOption] = Field(default_factory=list)
+
+
+class FormSectionDef(BaseModel):
+    key: str
+    label: str
+    default_open: bool = False
+    fields: List[FormFieldDef]
+
+
 class TemplateSummary(BaseModel):
     template_id: str
     name: str
@@ -111,6 +137,11 @@ class TemplateSummary(BaseModel):
     sections: List[str] = Field(default_factory=list)
     add_on_fields: List[AddOnFieldDef] = Field(default_factory=list)
     is_active: bool = True
+    official_code: Optional[str] = None
+    source_code: Optional[str] = None
+    source_file: Optional[str] = None
+    source: Optional[str] = None
+    form_sections: List[FormSectionDef] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):

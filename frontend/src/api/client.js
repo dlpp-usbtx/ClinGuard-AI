@@ -43,7 +43,7 @@ export async function getHealth() {
 }
 
 export async function getTemplates() {
-  const { data } = await api.get("/api/templates");
+  const { data } = await api.get("/api/templates", { params: { include_legacy: true } });
   return data;
 }
 

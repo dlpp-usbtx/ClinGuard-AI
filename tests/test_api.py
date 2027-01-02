@@ -97,13 +97,25 @@ class TestHealth:
 # Templates
 # ---------------------------------------------------------------------------
 class TestTemplates:
-    def test_list_29_templates_seed_fallback(self, client):
-        response = client.get("/api/templates")
+    def test_list_official_and_demo_templates_seed_fallback(self, client):
+        response = client.get("/api/templates", params={"include_legacy": True})
         assert response.status_code == 200
         templates = response.json()
-        assert len(templates) == 29
-        first = templates[0]
-        assert first["template_id"] == "BA_01_NOI_KHOA"
+        assert len(templates) == 87
+        by_id = {template["template_id"]: template for template in templates}
+        official = by_id["TT32_2023_01_BV1_V1"]
+        assert official["official_code"] == "01/BV1"
+        sections = official["form_sections"]
+        assert [section["label"].split(" ", 1)[0] for section in sections] == [
+            "A.I.", "A.II.", "A.III.", "A.IV.",
+            "B.I.", "B.II.", "B.III.", "B.IV.", "B.V.", "B.VI.", "C.",
+        ]
+        examination = next(section for section in sections if section["key"] == "examination")
+        assert examination["label"] == "B.III. Khám bệnh"
+        keys = [field["key"] for field in examination["fields"]]
+        start = keys.index("weight_kg")
+        assert keys[start:start + 4] == ["weight_kg", "height_cm", "bmi", "serum_creatinine_mg_dl"]
+        first = by_id["BA_01_NOI_KHOA"]
         assert first["name"] == "Bệnh án Nội khoa"
         assert first["specialty"] == "Nội khoa"
         assert first["is_active"] is True
@@ -118,11 +130,80 @@ class TestTemplates:
         for expected in ("Nội khoa", "Nhi khoa", "Ngoại khoa", "Sản khoa", "Tai Mũi Họng", "Mắt"):
             assert expected in names
 
+    def test_appendix_xxviii_catalogue_has_distinct_editable_sections(self, client):
+        templates = client.get("/api/templates", params={"include_legacy": True}).json()
+        official = {template["official_code"]: template for template in templates if template["official_code"]}
+        assert set(official) == {f"{number:02d}/BV1" for number in range(1, 30)}
+        expected_specialty_fields = {
+            "02/BV1": {"birth_weight", "vaccination_history", "head_circumference_cm"},
+            "05/BV1": {"gestational_age", "apgar_5", "postpartum_status"},
+            "11/BV1": {"burn_mechanism", "burn_extent", "burn_depth"},
+            "18/BV1": {"tongue_coating", "left_pulse", "eight_principles"},
+            "22/BV1": {"eye_right_lacrimal_system", "eye_left_anterior_chamber"},
+            "25/BV1": {"eye_right_ocular_alignment", "eye_left_levator_function"},
+            "28/BV1": {"maternal_history", "functional_daily_living", "rehab_performance"},
+            "29/BV1": {"outpatient_number", "assessment_recheck", "rehab_technique_orders"},
+        }
+        for code, template in official.items():
+            sections = template["form_sections"]
+            number = code.split("/")[0]
+            assert template["template_id"] == f"TT32_2023_{number}_BV1_V1"
+            assert sections and all(section["fields"] for section in sections)
+            assert len({section["key"] for section in sections}) == len(sections), code
+            fields = [field for section in sections for field in section["fields"]]
+            by_key = {field["key"]: field for field in fields}
+            assert len(by_key) == len(fields), code
+            assert by_key["chief_complaint"]["extract"], code
+            assert by_key["allergies"]["kind"] == by_key["current_meds"]["kind"] == "list", code
+            assert expected_specialty_fields.get(code, set()) <= by_key.keys(), code
+        assert official["25/BV1"]["name"] == "Bệnh án Mắt (Lác)"
+
+    def test_folder_catalog_matches_every_source_file(self, client):
+        source_directory = ROOT / "data" / "medical_record_template" / "Mau HSBA" / "Phu luc 2. Mau benh an"
+        files = {path.name for path in source_directory.iterdir() if path.suffix in {".doc", ".docx"}}
+        response = client.get("/api/templates")
+        assert response.status_code == 200
+        templates = response.json()
+        assert len(templates) == len(files) == 29
+        assert {template["source_file"] for template in templates} == files
+        assert {template["source_code"] for template in templates} == {name[:5] for name in files}
+        for template in templates:
+            sections = template["form_sections"]
+            fields = [field["key"] for section in sections for field in section["fields"]]
+            assert len(fields) == len(set(fields)), template["source_code"]
+            assert len(sections) == len({section["key"] for section in sections})
+            assert {"chief_complaint", "allergies", "current_meds"} <= set(fields)
+        by_code = {template["source_code"]: template for template in templates}
+        assert by_code["BA-21"]["name"] == "Bệnh án Cấp cứu ngoại viện"
+        assert "dispatch" in {section["key"] for section in by_code["BA-21"]["form_sections"]}
+        assert by_code["CK-07"]["name"] == "Bệnh án Mắt (Phẫu thuật khúc xạ)"
+        for code in ("BA-03", "BA-21", "CK-07"):
+            template = by_code[code]
+            source = client.get(f"/api/templates/{template['template_id']}/source")
+            assert source.status_code == 200
+            assert source.content == (source_directory / template["source_file"]).read_bytes()
+        assert client.get("/api/templates/TT32_2023_01_BV1_V1/source").status_code == 404
+
 
 # ---------------------------------------------------------------------------
 # Extraction
 # ---------------------------------------------------------------------------
 class TestExtract:
+    def test_official_template_uses_sparse_fields(self, client):
+        dialogue = load_dialogue_payload("noi_khoa_di_ung_penicillin.json")
+        response = client.post("/api/extract", json={
+            "template_id": "TT32_2023_01_BV1_V1",
+            "utterances": dialogue["utterances"],
+        })
+        assert response.status_code == 200, response.text
+        record = response.json()
+        assert set(record) == {"template_id", "template_name", "fields"}
+        fields = record["fields"]
+        assert fields["chief_complaint"]["verified"] is True
+        assert fields["weight_kg"]["value"] == "60"
+        assert fields["allergies"][0]["value"].lower() == "penicillin"
+        assert "discharged_at" not in fields
+
     def test_extract_penicillin_dialogue_mock_mode(self, client):
         dialogue = load_dialogue_payload("noi_khoa_di_ung_penicillin.json")
         response = client.post(

@@ -35,6 +35,110 @@ def load_dialogue(filename: str):
     return data, template, request
 
 
+def test_official_record_accepts_only_cited_allowed_fields():
+    template = get_seed_template("TT32_2023_01_BV1_V1")
+    lines = [
+        "Tôi ho hai ngày nay.",
+        "Bệnh nhân 65 tuổi, cân nặng 63,5 kg.",
+        "Chị có bị dị ứng penicillin không?",
+        "Dạ em chưa từng dị ứng thuốc gì.",
+    ]
+    request = ExtractRequest(template_id=template.template_id, utterances=[
+        Utterance(utterance_id=f"utt_{i}", start_time=i, end_time=i + 1, text=line)
+        for i, line in enumerate(lines)
+    ])
+    fields = {
+        "chief_complaint": {"quote": lines[0], "utterance_id": "utt_0", "value": "Viêm phổi"},
+        "weight_kg": {"quote": "cân nặng 63,5 kg", "utterance_id": "utt_1", "value": "75"},
+        "pulse": {"quote": "mạch 70", "utterance_id": "utt_1"},
+        "treatment_plan": {"quote": lines[0], "utterance_id": "wrong"},
+        "allergies": [{"quote": "dị ứng penicillin", "utterance_id": "utt_2"}],
+        "allergy_denial": {"quote": lines[3], "utterance_id": "utt_3"},
+        "full_name": {"quote": "Tôi", "utterance_id": "utt_0"},
+        "hospital_director": {"quote": lines[0], "utterance_id": "utt_0"},
+        "extra_key": {"quote": lines[0], "utterance_id": "utt_0"},
+    }
+
+    result = extract_medical_record(request, template, llm_callable=lambda *_: json.dumps({"fields": fields}))
+
+    assert {key: entity.value for key, entity in result.fields.items()} == {
+        "chief_complaint": lines[0],
+        "weight_kg": "63.5",
+        "allergy_denial": lines[3],
+    }
+    assert all(entity.verified for entity in result.fields.values())
+    assert '"fields"' in build_system_prompt(template)
+    assert "hospital_director" not in build_system_prompt(template)
+
+
+@pytest.mark.parametrize("keyed_fields", [True, False])
+def test_official_local_llm_requires_field_keys(monkeypatch, keyed_fields):
+    template = get_seed_template("TT32_2023_01_BV1_V1")
+    quote = "Tôi ho hai ngày nay."
+    citation = {"utterance_id": "utt_01", "quote": quote}
+    request = ExtractRequest(template_id=template.template_id, utterances=[
+        Utterance(utterance_id="utt_01", start_time=0, end_time=3, text=quote),
+    ])
+
+    def local_llm(system_prompt, user_prompt, *, response_schema):
+        fields = response_schema["properties"]["fields"]
+        assert fields["type"] == "array"
+        assert fields["items"]["required"] == ["field", "utterance_id", "quote"]
+        choices = fields["items"]["properties"]
+        assert {"chief_complaint", "allergies"} <= set(choices["field"]["enum"])
+        assert "hospital_director" not in choices["field"]["enum"]
+        assert choices["utterance_id"]["enum"] == ["utt_01"]
+        output = [{"field": "chief_complaint", **citation}] if keyed_fields else [citation]
+        return json.dumps({"fields": output})
+
+    monkeypatch.setattr(extractor, "call_local_llm", local_llm)
+    if keyed_fields:
+        result = extract_medical_record(request, template, mode="local")
+        assert result.fields["chief_complaint"].verified is True
+    else:
+        with pytest.raises(ExtractorError, match="sai cấu trúc"):
+            extract_medical_record(request, template, mode="local")
+
+
+def test_official_mock_ignores_spoken_question_transcribed_with_period():
+    template = get_seed_template("TT32_2023_01_BV1_V1")
+    request = ExtractRequest(template_id=template.template_id, utterances=[
+        Utterance(utterance_id="u1", start_time=0, end_time=2,
+                  text="Đau âm ỉ liên tục hay đau thành từng cơn, cơn đau xuất hiện vào lúc nào."),
+        Utterance(utterance_id="u2", start_time=2, end_time=4,
+                  text="Dạ thường là đau âm ỉ, nhưng mấy hôm nay đau tăng dần."),
+    ])
+
+    record = extract_medical_record(request, template, mode="mock")
+
+    assert record.fields["history_of_present_illness"].utterance_id == "u2"
+
+
+@pytest.mark.parametrize(("number", "field_key", "quote"), [
+    (2, "vaccination_history", "Bé đã tiêm mũi sởi."),
+    (11, "burn_mechanism", "Tôi bị bỏng nước nóng sáng nay."),
+    (18, "tongue_coating", "Rêu lưỡi trắng mỏng."),
+    (28, "functional_limitations", "Bé cần người hỗ trợ khi đi lại."),
+])
+def test_official_specialty_citation_is_checked_against_selected_form(number, field_key, quote):
+    template_id = f"TT32_2023_{number:02d}_BV1_V1"
+    template = get_seed_template(template_id)
+    request = ExtractRequest(template_id=template_id, utterances=[
+        Utterance(utterance_id="utt_01", start_time=0, end_time=3, text=quote),
+    ])
+    output = {"fields": [
+        {"field": field_key, "utterance_id": "utt_01", "quote": quote},
+        {"field": "treatment_days", "utterance_id": "utt_01", "quote": quote},
+        {"field": "unrelated_field", "utterance_id": "utt_01", "quote": quote},
+    ]}
+
+    extracted = extract_medical_record(request, template, llm_callable=lambda *_: json.dumps(output))
+
+    assert set(extracted.fields) == {field_key}
+    assert extracted.fields[field_key].verified is True
+    assert extracted.fields[field_key].quote == quote
+
+
 def all_entities(record):
     entities = []
     for field in ("chief_complaint", "history_of_present_illness"):
@@ -183,15 +287,14 @@ class TestPrompts:
         for u in request.utterances:
             assert u.text in prompt
 
-    def test_29_templates_available_in_seed(self):
+    def test_all_templates_available_in_seed(self):
         from clinguard.extraction.template_engine import list_seed_templates
 
         templates = list_seed_templates()
-        assert len(templates) == 29
+        assert len(templates) == 87
         ids = {t.template_id for t in templates}
         assert {"BA_01_NOI_KHOA", "BA_02_NHI_KHOA", "BA_29_CHAN_THUONG_CHINH_HINH"} <= ids
-        assert all(t.add_on_fields for t in templates)
-        assert all(t.sections for t in templates)
+        assert all(t.form_sections or (t.sections and t.add_on_fields) for t in templates)
 
 
 # ---------------------------------------------------------------------------

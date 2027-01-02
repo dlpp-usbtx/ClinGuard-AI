@@ -15,6 +15,7 @@ import json
 import re
 import socket
 import unicodedata
+from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
@@ -24,6 +25,8 @@ from clinguard.core.config import settings
 from clinguard.core.schemas import (
     ExtractRequest,
     ExtractedMedicalRecord,
+    ExtractedSectionRecord,
+    FormFieldDef,
     GroundedEntity,
     PatientDemographics,
     TemplateSummary,
@@ -118,8 +121,58 @@ def _template_fields_block(template: TemplateSummary) -> str:
     return "\n".join(lines)
 
 
+def _extractable_form_fields(template: TemplateSummary) -> List[FormFieldDef]:
+    return [field for section in template.form_sections for field in section.fields if field.extract]
+
+
+def _section_response_schema(template: TemplateSummary, utterances: Sequence[Utterance]) -> Dict[str, Any]:
+    """Constrain sparse citations to eligible field keys and existing utterance IDs."""
+    longest_utterance = max((len(u.text) for u in utterances), default=0)
+    citation = {
+        "type": "object",
+        "properties": {
+            "field": {"type": "string", "enum": [field.key for field in _extractable_form_fields(template)]},
+            "utterance_id": {"type": "string", "enum": list(dict.fromkeys(u.utterance_id for u in utterances))},
+            "quote": {"type": "string", "maxLength": max(longest_utterance, 1)},
+        },
+        "required": ["field", "utterance_id", "quote"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {"fields": {"type": "array", "items": citation}},
+        "required": ["fields"],
+        "additionalProperties": False,
+    }
+
+
 def build_system_prompt(template: TemplateSummary) -> str:
     """System prompt for the local LLM with the chosen MoH template injected."""
+    if template.form_sections:
+        fields = [
+            f"- {field.key}: {field.label}" + (" (có thể lặp mã nếu có nhiều mục)" if field.kind == "list" else "")
+            for field in _extractable_form_fields(template)
+        ]
+        field_list = "\n".join(fields)
+        return f"""Trích nguyên văn dữ kiện bệnh án {template.name} ({template.source_code or template.official_code}) từ hội thoại.
+Dùng các mã trường sau cho thông tin về người bệnh hoặc kết quả bác sĩ ghi nhận trong phiên này:
+{field_list}
+
+Trả JSON dạng {{"fields":[{{"field":"chief_complaint","utterance_id":"utt_02","quote":"Tôi ho hai ngày rồi"}}]}}.
+Mỗi phần tử có mã "field" ở trên, mã "utterance_id" đúng lượt lời và "quote" là đoạn nguyên văn
+ngắn nhất đủ để chứng minh giá trị của chính trường đó. Có thể lặp mã allergies hoặc current_meds
+khi có thêm dị nguyên hoặc thuốc khác. Bỏ qua trường thiếu dữ kiện, không dùng đại từ hoặc
+câu không liên quan để điền ô. Nếu không có dữ kiện thì trả {{"fields":[]}}.
+
+Giữ ngữ cảnh và đơn vị trong trích dẫn, ví dụ "cân nặng 63 kg", "huyết áp 120/80".
+Không dùng câu hỏi làm kết quả, không điền số đo, chẩn đoán, tiên lượng hay điều trị suy đoán.
+Với khám theo cơ quan, phân biệt triệu chứng bệnh nhân kể với kết quả bác sĩ khám.
+Chỉ ghi chẩn đoán, tóm tắt hoặc hướng điều trị thực sự được bác sĩ phát biểu.
+Chỉ ghi dị ứng đã được khẳng định vào allergies. Nếu bệnh nhân nói rõ không có dị ứng,
+ghi nguyên câu vào allergy_denial. Không suy ra không dị ứng khi chưa có thông tin.
+Chỉ ghi thuốc hiện đang dùng vào current_meds, loại thuốc dự kiến kê, đã ngừng và thuốc của người khác.
+Không tự thêm mã ICD, thông tin hành chính hay tổng kết. Chỉ trả JSON."""
+
     sections = "\n".join(f"- {section}" for section in template.sections)
     specialty_keys = ", ".join(f'"{f.key}"' for f in template.add_on_fields) or "(trống)"
     return f"""Bạn là trợ lý ghi chép bệnh án lâm sàng cho bác sĩ Việt Nam. Bạn CHỈ trích xuất thông tin có thật trong hội thoại vào đúng mẫu bệnh án chuẩn của Bộ Y tế.
@@ -220,7 +273,13 @@ def _is_private_ip(address: str) -> bool:
     return ip.is_loopback or ip.is_private or ip.is_link_local
 
 
-def call_local_llm(system_prompt: str, user_prompt: str, *, base_url: Optional[str] = None) -> str:
+def call_local_llm(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    base_url: Optional[str] = None,
+    response_schema: Optional[Dict[str, Any]] = None,
+) -> str:
     """POST to the self-hosted llama.cpp OpenAI-compatible endpoint."""
     url = (base_url or settings.llm_base_url).rstrip("/") + "/chat/completions"
     if not settings.allow_remote_llm and not is_local_endpoint(url):
@@ -238,6 +297,11 @@ def call_local_llm(system_prompt: str, user_prompt: str, *, base_url: Optional[s
         "max_tokens": settings.llm_max_tokens,
         "response_format": {"type": "json_object"},
     }
+    if response_schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "medical_record_fields", "schema": response_schema},
+        }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         with httpx.Client(timeout=settings.llm_timeout_seconds) as client:
@@ -782,6 +846,190 @@ def mock_extract(request: ExtractRequest, template: TemplateSummary) -> Extracte
     return normalize_extracted_record(raw, template)
 
 
+# Typed values are read from the cited text, independently of model output.
+_NUMBER = r"(\d{1,3}(?:[.,]\d{1,3})?)"
+_MEASUREMENT_PATTERNS = {
+    "age": r"\b(\d{1,3})\s*tuổi\b",
+    "weight_kg": rf"\b{_NUMBER}\s*(?:kg\b|ki[- ]?lô\b|cân\b)",
+    "height_cm": rf"\b{_NUMBER}\s*(?:cm\b|xen[- ]?ti[- ]?mét\b)",
+    "serum_creatinine_mg_dl": rf"\bcreatinin(?:e)?\b[^\d.!?;]{{0,25}}{_NUMBER}\s*mg\s*/\s*dl\b",
+    "pulse": r"\bmạch\s*(?:là\s*)?[:=]?\s*(\d{1,3})\b",
+    "temperature": rf"\b(?:nhiệt độ|sốt)\s*(?:là\s*)?[:=]?\s*{_NUMBER}\s*(?:°\s*c|độ(?:\s*c)?\b)",
+    "blood_pressure": r"\bhuyết áp\s*(?:là\s*)?[:=]?\s*(\d{2,3})\s*(?:/|trên)\s*(\d{2,3})\b",
+    "respiratory_rate": r"\bnhịp thở\s*(?:là\s*)?[:=]?\s*(\d{1,3})\b",
+}
+_BIRTH_DATE = re.compile(r"\bsinh\s+(?:ngày\s+)?(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b", re.IGNORECASE)
+_SEX = re.compile(
+    r"\b(?:giới(?: tính)?\s*(?:là\s*|:\s*)?|bệnh nhân\s+|tôi là\s+|tuổi,\s*)(nam|nữ)\b",
+    re.IGNORECASE,
+)
+_DENIES_ALLERGY = re.compile(r"\b(?:không|chưa)\s+(?:(?:bị|có|ghi nhận|từng|thấy|tiền sử)\s+)*dị ứng\b", re.IGNORECASE)
+_SENTENCE_BOUNDARY = re.compile(r"[;!?]|\.(?!\d)")
+_SAFETY_CLAUSES = {
+    "allergies": re.compile(r"\bdị ứng\s+(?:(?:thuốc|với)\s+)*(.+)", re.IGNORECASE),
+    "current_meds": re.compile(r"\b(?:đang|hiện)\s+(?:uống|dùng)\s+(?:thuốc\s+)?(.+)", re.IGNORECASE),
+}
+
+
+def _is_section_question(text: str) -> bool:
+    # PhoWhisper can end spoken questions with a period and misread "chị" as "chỉ".
+    if not text.rstrip().endswith("?") and _DENIES_ALLERGY.search(text) and re.match(
+        r"^\s*(?:dạ[ ,]+)?(?:(?:tôi|em|cháu|bệnh nhân)\s+)?(?:không|chưa)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return False
+    return _is_question_like(text) or bool(re.search(
+        r"\b(?:ở đâu|lúc nào|như thế nào|hay đau thành)\b"
+        r"|\bkhông\s+(?:ạ|chị|chỉ|anh|bác|cô|em|nhỉ|hả)\s*[.!?]*$",
+        text.strip(),
+        re.IGNORECASE,
+    ))
+
+
+def _section_value(key: str, quote: str) -> Optional[str]:
+    """Use the cited words directly, converting only known measurements and choices."""
+    if key == "sex":
+        match = _SEX.search(quote)
+        return {"nam": "M", "nữ": "F"}[match[1].lower()] if match else None
+    if key == "dob":
+        match = _BIRTH_DATE.search(quote)
+        if not match:
+            return None
+        day, month, year = map(int, match.groups())
+        try:
+            return date(year, month, day).isoformat()
+        except ValueError:
+            return None
+    if key in _SAFETY_CLAUSES:
+        match = _SAFETY_CLAUSES[key].search(quote)
+        if not match:
+            return None
+        return re.split(
+            r"[,;!?]|\.(?!\d)|\b(?:nhưng|trước đây|đã ngừng|đã dừng|đang uống|đang dùng)\b",
+            match[1],
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0].strip()
+    if key in _MEASUREMENT_PATTERNS:
+        match = re.search(_MEASUREMENT_PATTERNS[key], quote, re.IGNORECASE)
+        if not match:
+            return None
+        if key == "blood_pressure":
+            return f"{match[1]}/{match[2]}"
+        value = match[1].replace(",", ".")
+        if key == "age" and int(value) > 120:
+            return None
+        if key != "age" and float(value) <= 0:
+            return None
+        return value
+    return quote.strip()
+
+
+def normalize_section_record(
+    raw: Dict[str, Any], template: TemplateSummary, utterances: Sequence[Utterance]
+) -> ExtractedSectionRecord:
+    """Accept only extractable fields supported by an actual assertion in the transcript."""
+    raw_fields = raw.get("fields")
+    if isinstance(raw_fields, list):
+        grouped: Dict[str, Any] = {}
+        for item in raw_fields:
+            if not isinstance(item, dict) or not isinstance(item.get("field"), str):
+                raise ExtractorError("Local LLM trả về 'fields' sai cấu trúc. Mỗi trích dẫn phải có mã trường.")
+            grouped.setdefault(item["field"], []).append(item)
+        raw_fields = grouped
+    if not isinstance(raw_fields, dict):
+        raise ExtractorError("Local LLM trả về 'fields' sai cấu trúc. Cần trích dẫn gắn với mã trường.")
+    utterance_map = {u.utterance_id: u for u in utterances}
+    fields: Dict[str, GroundedEntity | List[GroundedEntity]] = {}
+    for section in template.form_sections:
+        for field in section.fields:
+            item = raw_fields.get(field.key)
+            if not field.extract or item is None:
+                continue
+            candidates = item if isinstance(item, list) else [item]
+            verified_values: List[GroundedEntity] = []
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    continue
+                quote = candidate.get("quote")
+                utterance_id = candidate.get("utterance_id")
+                if not isinstance(quote, str) or not isinstance(utterance_id, str):
+                    continue
+                if normalize_quote_text(quote).strip(".!? ,…") in {"", "tôi", "em", "cháu", "bác", "dạ"}:
+                    continue
+                utterance = utterance_map.get(utterance_id)
+                if not utterance or _is_section_question(quote):
+                    continue
+                if _is_section_question(utterance.text):
+                    continue
+                if field.key == "allergies" and _DENIES_ALLERGY.search(utterance.text):
+                    continue
+                if field.key == "allergy_denial" and not _DENIES_ALLERGY.search(quote):
+                    continue
+                if field.key == "current_meds" and re.search(
+                    r"\b(?:không|chưa|ngừng|dừng|từng|sẽ)\s+(?:còn\s+|đang\s+)?(?:uống|dùng)\b", utterance.text, re.IGNORECASE
+                ):
+                    continue
+                value = _section_value(field.key, quote)
+                if not value:
+                    continue
+                entity = verify_grounded_entity(
+                    GroundedEntity(value=value, quote=quote, utterance_id=utterance_id), utterance_map
+                )
+                if entity and entity.verified and not any(
+                    normalize_quote_text(previous.value) == normalize_quote_text(value) for previous in verified_values
+                ):
+                    verified_values.append(entity)
+            if verified_values:
+                fields[field.key] = verified_values if field.kind == "list" else verified_values[0]
+    return ExtractedSectionRecord(template_id=template.template_id, template_name=template.name, fields=fields)
+
+
+def _mock_section_fields(utterances: Sequence[Utterance]) -> Dict[str, Any]:
+    """Reuse the demo extractor for fields with explicit cues in sample dialogues."""
+    statements = [u for u in utterances if not _is_section_question(u.text)]
+    history = _extract_past_history(statements)
+    complaint = _extract_chief_complaint(utterances)
+    if not complaint or _is_section_question(complaint.quote):
+        complaint = next((
+            _entity(u)
+            for u in statements
+            if u.speaker != "BS" and re.search(
+                r"\b(?:bị|hay|thấy|đang)\s+(?:đau|ho|sốt|chóng mặt|khó thở|mệt|buồn nôn)\b",
+                u.text,
+                re.IGNORECASE,
+            )
+        ), None)
+    hpi = _extract_hpi(statements)
+    if not hpi and complaint and re.search(r"\b(?:ngày|tuần|tháng)\s+nay\b", complaint.quote, re.IGNORECASE):
+        hpi = complaint
+    fields = {
+        "chief_complaint": complaint.model_dump() if complaint else None,
+        "history_of_present_illness": hpi.model_dump() if hpi else None,
+        "personal_history": history[0].model_dump() if history else None,
+        "allergies": [entity.model_dump() for entity in _extract_allergies(utterances)],
+        "current_meds": [entity.model_dump() for entity in _extract_current_meds(utterances)],
+    }
+    for utterance in statements:
+        for quote in _SENTENCE_BOUNDARY.split(utterance.text):
+            quote = quote.strip()
+            if not quote:
+                continue
+            citation = {"quote": quote, "utterance_id": utterance.utterance_id}
+            for key in (*_MEASUREMENT_PATTERNS, "sex", "dob"):
+                if key not in fields and _section_value(key, quote) is not None:
+                    fields[key] = citation
+            if _DENIES_ALLERGY.search(quote):
+                fields.setdefault("allergy_denial", citation)
+            if utterance.speaker != "BN":
+                if re.search(r"\b(?:khám phổi|nghe phổi|phổi (?:có|thông khí|không có))\b", quote, re.IGNORECASE):
+                    fields.setdefault("respiratory_exam", citation)
+                if re.search(r"\b(?:bụng mềm|khám bụng ghi nhận|ấn đau vùng bụng)\b", quote, re.IGNORECASE):
+                    fields.setdefault("digestive_exam", citation)
+    return {"fields": fields}
+
+
 # ---------------------------------------------------------------------------
 # 6. Public entry point
 # ---------------------------------------------------------------------------
@@ -791,7 +1039,7 @@ def extract_medical_record(
     *,
     mode: Optional[str] = None,
     llm_callable: Optional[Callable[[str, str], str]] = None,
-) -> ExtractedMedicalRecord:
+) -> ExtractedMedicalRecord | ExtractedSectionRecord:
     """Extract a structured, quote-verified medical record for ``template``.
 
     ``mode`` defaults to ``settings.llm_mode`` ("mock" or "local"). Tests may
@@ -800,19 +1048,25 @@ def extract_medical_record(
     """
     selected_mode = (mode or settings.llm_mode or "mock").strip().lower()
 
-    if llm_callable is not None:
-        system_prompt = build_system_prompt(template)
-        user_prompt = build_user_prompt(template, request.utterances)
-        content = llm_callable(system_prompt, user_prompt)
-        parsed = parse_llm_json(content)
-        record = normalize_extracted_record(_recover_list_fields(parsed, request.utterances), template)
-    elif selected_mode == "mock":
+    if selected_mode == "mock" and llm_callable is None:
+        if template.form_sections:
+            raw = _mock_section_fields(request.utterances)
+            return normalize_section_record(raw, template, request.utterances)
         record = mock_extract(request, template)
-    elif selected_mode == "local":
+    elif llm_callable is not None or selected_mode == "local":
         system_prompt = build_system_prompt(template)
         user_prompt = build_user_prompt(template, request.utterances)
-        content = call_local_llm(system_prompt, user_prompt)
+        if llm_callable is not None:
+            content = llm_callable(system_prompt, user_prompt)
+        elif template.form_sections:
+            content = call_local_llm(
+                system_prompt, user_prompt, response_schema=_section_response_schema(template, request.utterances)
+            )
+        else:
+            content = call_local_llm(system_prompt, user_prompt)
         parsed = parse_llm_json(content)
+        if template.form_sections:
+            return normalize_section_record(parsed, template, request.utterances)
         record = normalize_extracted_record(_recover_list_fields(parsed, request.utterances), template)
     else:
         raise ExtractorError(f"LLM_MODE không hợp lệ: '{selected_mode}' (chỉ hỗ trợ 'mock' hoặc 'local').")

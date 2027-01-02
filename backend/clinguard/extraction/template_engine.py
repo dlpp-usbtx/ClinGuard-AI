@@ -1,4 +1,4 @@
-"""MoH standard medical record template loading (29 templates).
+"""Load versioned and demo medical record templates.
 
 Templates are stored in ``knowledge.medical_record_templates`` (JSONB). The
 seed dataset is used as an identical in-memory fallback when PostgreSQL is not
@@ -31,6 +31,11 @@ def _to_summary(row: Dict[str, Any]) -> TemplateSummary:
         sections=sections,
         add_on_fields=add_ons,
         is_active=bool(row.get("is_active", True)),
+        official_code=schema_json.get("official_code"),
+        source_code=schema_json.get("source_code"),
+        source_file=schema_json.get("source_file"),
+        source=schema_json.get("source"),
+        form_sections=schema_json.get("form_sections", []),
     )
 
 

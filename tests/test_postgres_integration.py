@@ -78,7 +78,7 @@ class TestSeed:
             "drug_brands": 23,
             "drug_interactions": 15,
             "cross_allergies": 19,
-            "medical_record_templates": 29,
+            "medical_record_templates": 87,
         }
         with pg_engine.connect() as conn:
             expected = {
@@ -86,7 +86,7 @@ class TestSeed:
                 "knowledge.drug_brands": 23,
                 "knowledge.drug_interactions": 15,
                 "knowledge.cross_allergies": 19,
-                "knowledge.medical_record_templates": 29,
+                "knowledge.medical_record_templates": 87,
             }
             for table, count in expected.items():
                 actual = conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
@@ -102,7 +102,15 @@ class TestSeed:
             "vaccination_history",
             "development_history",
         ]
-        assert len(list_templates_from_db(pg_session)) == 29
+        assert len(list_templates_from_db(pg_session)) == 87
+        official = get_template_from_db(pg_session, "TT32_2023_01_BV1_V1")
+        assert official.official_code == "01/BV1"
+        assert official.form_sections[0].key == "administrative"
+        rehab = get_template_from_db(pg_session, "TT32_2023_29_BV1_V1")
+        assert rehab.official_code == "29/BV1"
+        assert {"rehab_function_form", "rehab_indication_form", "rehab_performance_form"} <= {
+            section.key for section in rehab.form_sections
+        }
 
     def test_knowledge_base_from_postgres(self, pg_session):
         kb = KnowledgeBase.from_db(pg_session)

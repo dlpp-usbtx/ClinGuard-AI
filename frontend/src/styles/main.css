@@ -1767,6 +1767,134 @@ code {
   gap: 11px;
 }
 
+.section-record {
+  display: grid;
+  gap: 10px;
+}
+
+.record-card .section-record {
+  padding: 16px 18px 20px;
+}
+
+.section-record-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #526580;
+  font-size: .875rem;
+}
+
+.section-record-panel {
+  border: 1px solid #d5e2df;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.section-record-panel > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: #f1f6f5;
+  color: #214d49;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+
+.section-record-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-record-panel > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.section-record-panel[open] > summary {
+  border-radius: 11px 11px 0 0;
+  border-bottom: 1px solid #d5e2df;
+}
+
+.section-record-panel[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.section-record-count,
+.section-record-empty {
+  color: #526580;
+  font-size: .8125rem;
+  font-weight: 400;
+}
+
+.section-record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+  padding: 14px;
+}
+
+.section-record-panel[data-section="examination"] {
+  container: record-examination / inline-size;
+}
+
+@container record-examination (min-width: 540px) {
+  .section-record-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.section-record-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.section-record-field > label,
+.section-record-field > span[id] {
+  color: #334155;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.section-record-wide {
+  grid-column: 1 / -1;
+}
+
+.section-record-list-item {
+  display: grid;
+  gap: 5px;
+}
+
+.section-record-list-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.section-record-list-row > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.section-record-add {
+  justify-self: start;
+}
+
+.section-record-value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .record-section legend {
   display: flex;
   align-items: center;

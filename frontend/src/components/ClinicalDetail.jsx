@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import WorkspaceIcon from "./WorkspaceIcon.jsx";
+import SectionRecordForm from "./SectionRecordForm.jsx";
 import { calculateBmi } from "../utils/anthropometrics.js";
 
 const labels = {
@@ -18,7 +19,7 @@ function Value({ value }) {
   return <span>{String(value)}</span>;
 }
 
-export default function ClinicalDetail({ detail, patients, records, prescriptions, onClose, onDetail, onBack, onStartSession, onStatusChange }) {
+export default function ClinicalDetail({ detail, patients, records, prescriptions, templates, onClose, onDetail, onBack, onStartSession, onStatusChange }) {
   const closeRef = useRef(null);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,6 +41,9 @@ export default function ClinicalDetail({ detail, patients, records, prescription
   const { type, item } = detail;
   const measurements = type === "record" ? item.data?.demographics : null;
   const bmi = calculateBmi(measurements?.weight_kg, measurements?.height_cm);
+  const recordTemplate = type === "record" && item.data?.fields
+    ? templates.find((template) => template.template_id === item.template_id)
+    : null;
   const patient = type === "patient" ? item : patients.find((p) => p.id === item.patient_id);
   const linked = records.find((r) => r.id === item.record_id);
   const patientRecords = records.filter((r) => r.patient_id === patient?.id);
@@ -83,7 +87,10 @@ export default function ClinicalDetail({ detail, patients, records, prescription
           {!patientOrders.length && <p className="clinical-meta">Chưa có đơn thuốc.</p>}</div></div>
         <button className="figma-primary" type="button" onClick={() => onStartSession(patient.id)}>Phiên khám mới</button>
       </>}
-      {type === "record" && <>
+      {type === "record" && recordTemplate?.form_sections?.length && (
+        <SectionRecordForm key={item.id} template={recordTemplate} record={item.data} />
+      )}
+      {type === "record" && !recordTemplate?.form_sections?.length && <>
         {measurements?.height_cm != null && <div className="clinical-section">
           <h3>Nhân trắc</h3>
           <dl>

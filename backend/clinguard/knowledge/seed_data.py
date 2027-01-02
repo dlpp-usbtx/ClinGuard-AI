@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from clinguard.knowledge.official_templates import OFFICIAL_RECORD_TEMPLATES
+from clinguard.knowledge.folder_templates import FOLDER_RECORD_TEMPLATES
+
 # ---------------------------------------------------------------------------
 # 10 common drugs (9 single generics + Augmentin = Amoxicillin/Clavulanic acid)
 # Columns mirror knowledge.drugs.
@@ -345,7 +348,7 @@ CROSS_ALLERGIES: List[Dict[str, str]] = [
 
 
 # ---------------------------------------------------------------------------
-# 29 Ministry-of-Health standard medical record templates
+# Demo templates and versioned templates from published forms
 # 1 shared core (ExtractedMedicalRecord) + specialty add-on fields.
 # ---------------------------------------------------------------------------
 STANDARD_SECTIONS: List[str] = [
@@ -376,6 +379,8 @@ def _t(template_id: str, name: str, specialty: str, fields: List[tuple]) -> Dict
 
 
 MEDICAL_RECORD_TEMPLATES: List[Dict[str, Any]] = [
+    *FOLDER_RECORD_TEMPLATES,
+    *OFFICIAL_RECORD_TEMPLATES,
     _t("BA_01_NOI_KHOA", "Bệnh án Nội khoa", "Nội khoa", [
         ("diet_sleep", "Ăn, ngủ, đại tiểu tiện", "Mô tả tình trạng ăn uống, giấc ngủ, đại tiểu tiện"),
         ("chronic_disease_management", "Quản lý bệnh mạn tính", "Thuốc, chế độ theo dõi bệnh mạn tính hiện tại"),
@@ -533,8 +538,7 @@ MEDICAL_RECORD_TEMPLATES: List[Dict[str, Any]] = [
 # Consistency guards (fail fast at import time if the dataset is edited wrongly).
 assert len(DRUGS) == 10, "Seed dataset must contain exactly 10 drugs"
 assert len({d["generic_name"] for d in DRUGS}) == 10
-assert len(MEDICAL_RECORD_TEMPLATES) == 29, "Must provide 29 MoH medical record templates"
-assert len({t["template_id"] for t in MEDICAL_RECORD_TEMPLATES}) == 29
+assert len({t["template_id"] for t in MEDICAL_RECORD_TEMPLATES}) == len(MEDICAL_RECORD_TEMPLATES)
 _DRUG_NAMES = {d["generic_name"] for d in DRUGS}
 for _row in DRUG_BRANDS:
     assert _row["generic_name"] in _DRUG_NAMES, _row
