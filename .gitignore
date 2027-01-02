@@ -20,5 +20,7 @@ npm-debug.log*
 
 # Models
 models/
+# Local role fine-tuning artifacts and temporary bundles
+work/
 
 # Data

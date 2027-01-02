@@ -381,6 +381,25 @@ python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `GET/POST /api/prescriptions` | Đơn thuốc workflow |
 | `GET /api/audit` | Sự kiện kiểm toán |
 
+### Lịch hẹn trong Phiên khám
+
+Mở **Phiên khám → Chọn bệnh nhân → Lịch đặt trước** để xem số thứ tự, giờ hẹn và mã bệnh nhân theo ngày. Bệnh nhân khám trực tiếp có thể chọn từ **Danh bạ bệnh nhân**. Dịch vụ `seed` tạo lịch mẫu cho ngày chạy.
+
+Bộ chuyển đổi của hệ thống đặt khám nội bộ có thể ghi hoặc cập nhật lịch qua `PUT /api/appointments/{source}/{external_id}`. Cùng nguồn và mã lịch hẹn sẽ cập nhật cùng một bản ghi. Ví dụ nội dung yêu cầu:
+
+```json
+{
+  "patient_code": "HIS-104872",
+  "patient_name": "Bệnh nhân ví dụ",
+  "patient_id": "BN-MOCK-001",
+  "scheduled_at": "2027-01-02T08:15:00+07:00",
+  "queue_number": "A-017",
+  "status": "checked_in"
+}
+```
+
+`patient_code` là mã hiển thị từ nguồn đặt khám. Chỉ gửi `patient_id` sau khi bộ chuyển đổi đã đối chiếu với hồ sơ ClinGuard AI. Khi chưa đối chiếu, gửi `null`. Trạng thái nhận `booked`, `checked_in` hoặc `cancelled`. Nút **Tiến hành phiên khám** kiểm tra lại lịch trước khi mở hồ sơ và chỉ dùng được khi lịch đã tiếp nhận, hồ sơ đã khớp. Thời gian hẹn cần kèm múi giờ, danh sách hiển thị theo giờ Việt Nam.
+
 ## Kiểm thử
 
 ```bash
@@ -420,3 +439,11 @@ Luồng phiên khám:
 - Phiên bản llama.cpp phải hỗ trợ kiến trúc MedGemma và chat template.
 - Phiên bản CTranslate2/faster-whisper phải load được checkpoint PhoWhisper đã chuyển đổi.
 - Không coi login demo/chữ ký số UI là xác thực hoặc ký số thực tế.
+
+
+### Speaker diarization và role LLM (CPU local)
+
+Pipeline tùy chọn dùng WeSpeaker ONNX + clustering sau Silero VAD và một request
+LLM cho toàn hội thoại để trả vai BS/BN. Xem [cấu hình, dataset và benchmark](docs/role_pipeline.md)
+và [notebook QLoRA T4](colab_finetune_role_llm.ipynb). Thiếu encoder/trọng số sẽ
+fallback về VAD pause-based cũ; API và Frontend giữ nguyên schema.

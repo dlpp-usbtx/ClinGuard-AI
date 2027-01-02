@@ -348,56 +348,8 @@ button {
 .figma-login {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 52% 48%;
+  grid-template-columns: minmax(0, 55.5fr) minmax(0, 44.5fr);
   background: #fff;
-}
-
-.figma-login-left {
-  background: #eef5f3;
-  padding: 54px 9%;
-}
-
-.login-brand {
-  margin-bottom: 92px;
-}
-
-.figma-login-hero h1 {
-  color: #1e293b;
-  font-size: clamp(38px, 5vw, 66px);
-  line-height: 1.04;
-  letter-spacing: -.04em;
-}
-
-.figma-login-hero h1 span {
-  color: #3b736c;
-}
-
-.figma-login-hero > p {
-  max-width: 620px;
-  margin-top: 24px;
-  color: #64748b;
-  line-height: 1.8;
-}
-
-.figma-workflow {
-  display: grid;
-  gap: 12px;
-  max-width: 620px;
-  margin-top: 44px;
-  padding: 22px;
-  border: 1px solid #dfeae7;
-  border-radius: 16px;
-  background: rgba(255,255,255,.62);
-}
-
-.figma-workflow div {
-  display: grid;
-  padding: 8px 0;
-}
-
-.figma-workflow span {
-  color: #64748b;
-  font-size: 12px;
 }
 
 .figma-login-right {
@@ -505,12 +457,6 @@ button {
 @media (max-width: 900px) {
   .figma-login {
     grid-template-columns: 1fr;
-  }
-  .figma-login-left {
-    padding: 28px 7%;
-  }
-  .login-brand {
-    margin-bottom: 44px;
   }
   .detail-grid {
     grid-template-columns: 1fr;
@@ -1854,8 +1800,14 @@ code {
 
 .demo-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
+}
+
+.demo-grid .bmi-output {
+  display: flex;
+  align-items: center;
+  background: var(--surface-2);
 }
 
 .list-grid {
@@ -2971,6 +2923,9 @@ button.evidence:hover {
    Responsive
    -------------------------------------------------------------------------- */
 @media (max-width: 1280px) {
+  .demo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .rx-row {
     grid-template-columns: 24px minmax(120px, 1.4fr) minmax(100px, 1.2fr) 90px 64px 32px;
   }

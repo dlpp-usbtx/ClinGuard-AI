@@ -247,6 +247,8 @@ def _iter_transcribe_regions(
         }
         if settings.asr_language:
             options["language"] = settings.asr_language
+        if settings.asr_initial_prompt:
+            options["initial_prompt"] = settings.asr_initial_prompt
         segments, _ = model.transcribe(region_audio, **options)
         raw_segments = list(segments)
         accepted_segments = [segment for segment in raw_segments if _is_reliable_segment(segment)]

@@ -140,6 +140,7 @@ QUY TẮC BẮT BUỘC:
 6. Không thêm khóa ngoài danh sách trên. Chỉ trả về DUY NHẤT một đối tượng JSON hợp lệ, không giải thích, không đánh dấu code fence.
 7. Đọc cả câu hỏi và câu trả lời kế tiếp. Tiền sử bệnh và thuốc đang dùng có thể được nêu trong cùng một lượt lời. Ghi riêng từng bệnh hoặc thuốc vào danh sách tương ứng, giữ liều và tần suất nếu được nói rõ. Phân biệt thuốc đang dùng với thuốc đã ngừng, thuốc dự kiến kê và thuốc của người nhà. Không biến câu hỏi hoặc phủ định thành thông tin dương tính. Nếu vai trò người nói chưa xác định, không suy đoán vai trò chỉ từ nhãn; chỉ ghi nhận dữ kiện khi nội dung lời nói tự nó đủ rõ.
 8. Ví dụ, câu "Tôi có tăng huyết áp 5 năm, đang uống Amlodipine 5mg mỗi sáng" có một phần tử trong past_medical_history và một phần tử trong current_meds. Mỗi phần tử có value, quote nguyên văn và utterance_id của chính câu đó.
+9. Đặc biệt, chief_complaint và history_of_present_illness KHÔNG ĐƯỢC là chuỗi đơn mà PHẢI là đối tượng {{"value": "...", "quote": "...", "utterance_id": "utt_XX"}} (hoặc null nếu không có). Ví dụ: với [utt_02] "Tôi bị đau bụng âm ỉ hai ngày nay", ghi "chief_complaint": {{"value": "Đau bụng âm ỉ", "quote": "đau bụng âm ỉ", "utterance_id": "utt_02"}} và "history_of_present_illness": {{"value": "Đau bụng âm ỉ 2 ngày", "quote": "Tôi bị đau bụng âm ỉ hai ngày nay", "utterance_id": "utt_02"}}.
 
 Cấu trúc JSON bắt buộc:
 {{
@@ -415,6 +416,12 @@ def _is_question_like(text: str) -> bool:
         return True
     if stripped.endswith("không") or stripped.endswith("không.") or "gì không" in stripped:
         return True
+    if re.search(r"^(?:cô|anh|chị|bác|ông|bà|cháu|em)\b.*\b(?:gì|nào)\b", stripped):
+        return True
+    # ASR commonly emits a period for clinical questions. Interrogative content
+    # must not become a medication/history statement just because '?' is absent.
+    if re.search(r"\b(?:thuốc|bệnh|triệu chứng)\s+(?:gì|nào)\b|\b(?:bao lâu|bao nhiêu|từ khi nào)\b", stripped):
+        return True
     return False
 
 
@@ -560,6 +567,7 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
     for field, fallback in (
         ("past_medical_history", _extract_past_history),
         ("current_meds", _extract_current_meds),
+        ("allergies", _extract_allergies),
     ):
         items = result.get(field)
         if not isinstance(items, list):
@@ -567,7 +575,10 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
         recovered = []
         for item in items:
             if not isinstance(item, str):
-                recovered.append(item)
+                source = next((u for u in utterances if isinstance(item, dict)
+                               and u.utterance_id == item.get("utterance_id")), None)
+                if source is None or not _is_question_like(source.text):
+                    recovered.append(item)
                 continue
             value = item.strip()
             if not value:
@@ -580,6 +591,19 @@ def _recover_list_fields(raw: Dict[str, Any], utterances: Sequence[Utterance]) -
                     break
         for entity in fallback(utterances):
             candidate = normalize_quote_text(entity.value)
+            if field == "allergies":
+                # Repair an LLM-edited quotation only from an explicit positive
+                # allergy statement whose term matches exactly. No fuzzy drug
+                # match, invented quote, or weakening of verify_quotes.
+                for item in recovered:
+                    if not isinstance(item, dict) or normalize_quote_text(item.get("value", "")) != candidate:
+                        continue
+                    source = next((u for u in utterances if u.utterance_id == item.get("utterance_id")), None)
+                    quote = normalize_quote_text(item.get("quote", ""))
+                    if source is None or not quote or quote not in normalize_quote_text(source.text):
+                        item["quote"] = entity.quote
+                        item["utterance_id"] = entity.utterance_id
+                        item["verified"] = False
             values = [
                 normalize_quote_text(item.get("value", "")) for item in recovered if isinstance(item, dict)
             ]

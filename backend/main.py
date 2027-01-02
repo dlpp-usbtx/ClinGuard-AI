@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
+from appointments import router as appointment_router
 from clinguard.asr import transcriber as asr
 from clinguard.audit import audit_log
 from clinguard.core.models import AuditLog, ClinicalRecord, Patient, Prescription, QueueTicket
@@ -59,6 +60,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(appointment_router)
 
 
 # ---------------------------------------------------------------------------

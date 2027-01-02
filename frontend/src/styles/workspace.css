@@ -22,9 +22,6 @@ body { background: #f7f9f8; font-size: 14px; line-height: 1.5; }
 .figma-brand { padding: 0 4px; }
 .figma-brand-mark { background: #3b736c; }
 .figma-brand-mark svg { display: block; }
-.figma-workflow div { display: flex; align-items: center; gap: 12px; }
-.figma-workflow section { display: grid; }
-.figma-workflow i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #eaf3f1; color: #3b736c; }
 .figma-sidebar nav { gap: 4px; }
 .figma-sidebar nav::before { content: "KHÔNG GIAN LÀM VIỆC"; color: #94a3b8; font-size: 10px; font-weight: 800; letter-spacing: .08em; padding: 8px 10px; }
 .figma-sidebar nav button { display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 600; }
@@ -294,6 +291,72 @@ body { background: #f7f9f8; font-size: 14px; line-height: 1.5; }
   cursor: pointer;
 }
 .session-notice-close:hover { background: rgba(15, 23, 42, 0.08); }
+
+.visit-completed-notice { margin-bottom: 16px; }
+.visit-completed-notice p { margin-top: 3px; font-size: 12px; font-weight: 500; }
+
+.visit-completion-dialog {
+  width: min(480px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+}
+.visit-completion-dialog::backdrop { background: rgb(26 48 44 / 32%); }
+.visit-completion-body { display: grid; gap: 15px; padding: clamp(14px, 4vw, 20px); }
+.visit-completion-header {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  padding-right: 24px;
+}
+.visit-completion-header h2 { font-size: 19px; line-height: 1.3; }
+.visit-completion-header p { margin-top: 5px; color: var(--muted); font-size: 13px; }
+.visit-completion-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 18px;
+  font-weight: 750;
+}
+.visit-completion-icon.warning { background: var(--warning-bg); color: var(--warning-dark); }
+.visit-completion-close {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 19px;
+}
+.visit-completion-close:hover { background: var(--surface-2); }
+.visit-completion-patient { padding: 9px 12px; border-radius: 8px; background: var(--surface-2); overflow-wrap: anywhere; }
+.visit-completion-patient small { display: block; color: var(--muted); font-size: 12px; }
+.visit-completion-statuses > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  border-bottom: 1px solid var(--border);
+}
+.visit-completion-statuses dt { font-weight: 600; }
+.visit-completion-neutral { display: inline-block; padding: 4px 9px; border-radius: 20px; background: var(--surface-2); color: var(--text-2); font-size: 12px; }
+.visit-completion-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+@media (max-width: 440px) {
+  .visit-completion-actions > button { width: 100%; }
+}
 
 .session-action-bar {
   display: flex;

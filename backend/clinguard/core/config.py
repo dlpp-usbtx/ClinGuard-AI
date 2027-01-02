@@ -109,10 +109,13 @@ class Settings:
     asr_compute_type: str = field(default_factory=lambda: os.getenv("ASR_COMPUTE_TYPE", os.getenv("WHISPER_COMPUTE_TYPE", "int8")))
     asr_language: str = field(default_factory=lambda: os.getenv("ASR_LANGUAGE", os.getenv("WHISPER_LANGUAGE", "vi")))
     asr_beam_size: int = field(default_factory=lambda: _env_int("ASR_BEAM_SIZE", _env_int("WHISPER_BEAM_SIZE", 5)))
+    asr_initial_prompt: str = field(default_factory=lambda: os.getenv("ASR_INITIAL_PROMPT", "").strip())
     asr_vad_min_silence_ms: int = field(default_factory=lambda: _env_int("ASR_VAD_MIN_SILENCE_MS", 300))
+    max_audio_mb: int = field(default_factory=lambda: _env_int("MAX_AUDIO_MB", 100))
+
+    # --- Speaker embeddings and conversation-level role classification ------
     asr_speaker_model_path: str = field(default_factory=lambda: os.getenv("ASR_SPEAKER_MODEL_PATH", "").strip())
     asr_speaker_distance: float = field(default_factory=lambda: _env_float("ASR_SPEAKER_DISTANCE", 0.35))
-    max_audio_mb: int = field(default_factory=lambda: _env_int("MAX_AUDIO_MB", 100))
 
     # --- Audit trail --------------------------------------------------------
     min_critical_justification_len: int = field(

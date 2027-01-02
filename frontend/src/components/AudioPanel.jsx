@@ -24,7 +24,7 @@ export default function AudioPanel({
   onSpeakerChange,
 }) {
   const [recording, setRecording] = useState(false);
-  const [finalizing, setFinalizing] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [micError, setMicError] = useState(null);
   const [playingId, setPlayingId] = useState(null);
@@ -120,7 +120,7 @@ export default function AudioPanel({
 
   const startRecording = async () => {
     setMicError(null);
-    if (recording || finalizing || transcribing) return;
+    if (recording || processing || transcribing) return;
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -140,40 +140,40 @@ export default function AudioPanel({
         return;
       }
       streamRef.current = stream;
-      chunksRef.current = [];
+      // Keep one continuous recording: restarting every 12 seconds splits words
+      // and resets speaker identity before the conversation-level role request.
       const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data?.size) chunksRef.current.push(event.data);
       };
-      recorder.onstop = () => {
-        mediaRecorderRef.current = null;
+      recorder.onstop = async () => {
         stopStream();
+        clearInterval(timerRef.current);
+        timerRef.current = null;
         if (!mountedRef.current) return;
-        const chunks = chunksRef.current;
+        setRecording(false);
+        setProcessing(true);
+        const raw = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         chunksRef.current = [];
-        if (!chunks.length) {
-          setFinalizing(false);
-          setMicError("Không thu được âm thanh. Hãy thử ghi âm lại.");
+        if (!raw.size) {
+          setMicError("Không thu được âm thanh. Vui lòng ghi âm lại.");
+          setProcessing(false);
           return;
         }
-        const raw = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-        void (async () => {
-          try {
-            await onTranscribeAudio(await blobToWav16k(raw), "recording.wav");
-          } catch (error) {
-            if (mountedRef.current) {
-              setMicError(`Không xử lý được bản ghi: ${error.message}`);
-            }
-          } finally {
-            if (mountedRef.current) setFinalizing(false);
-          }
-        })();
+        try {
+          const wav = await blobToWav16k(raw);
+          if (mountedRef.current) await onTranscribeAudio(wav, "recording.wav");
+        } catch (error) {
+          if (mountedRef.current) setMicError(`Không xử lý được âm thanh: ${error.message}`);
+        } finally {
+          if (mountedRef.current) setProcessing(false);
+        }
       };
       mediaRecorderRef.current = recorder;
+      onStartLive?.();
       recorder.start(1000);
-      onStartLive();
       setRecording(true);
-      setFinalizing(false);
       setElapsedMs(0);
       const startedAt = performance.now();
       timerRef.current = setInterval(() => {
@@ -191,7 +191,6 @@ export default function AudioPanel({
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === "inactive") return;
     setRecording(false);
-    setFinalizing(true);
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -199,7 +198,6 @@ export default function AudioPanel({
     try {
       recorder.stop();
     } catch (error) {
-      setFinalizing(false);
       setMicError(`Không thể dừng ghi âm: ${error.message}`);
     } finally {
       stopStream();
@@ -251,7 +249,7 @@ export default function AudioPanel({
               type="button"
               className="btn btn-record"
               onClick={startRecording}
-              disabled={finalizing || transcribing}
+              disabled={processing || transcribing}
             >
               <span className="rec-dot" aria-hidden="true" /> Ghi âm hội thoại
             </button>
@@ -265,7 +263,7 @@ export default function AudioPanel({
             type="button"
             className="btn btn-secondary"
             onClick={() => fileInputRef.current?.click()}
-            disabled={recording || finalizing || transcribing}
+            disabled={recording || processing || transcribing}
           >
             Tải tệp .wav
           </button>
@@ -281,16 +279,10 @@ export default function AudioPanel({
 
         {recording && (
           <div className="rec-hint" role="status">
-            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm liên tục.
-            <span className="rec-time">{formatTime(elapsedMs / 1000)}</span>
+            <span className="rec-live-dot" aria-hidden="true" /> Đang ghi âm. Hội thoại sẽ hiển thị sau khi dừng ghi âm.
           </div>
         )}
-        {finalizing && (
-          <div className="inline-status" role="status">
-            <span className="spinner spinner-sm" /> Đang hoàn tất và chuẩn bị bản ghi…
-          </div>
-        )}
-        {transcribing && (
+        {(processing || transcribing) && (
           <div className="inline-status" role="status">
             <span className="spinner spinner-sm" /> Đang nhận dạng giọng nói cục bộ bằng
             faster-whisper… âm thanh không rời khỏi máy này.

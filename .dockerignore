@@ -9,3 +9,9 @@ frontend/dist
 tests
 *.log
 .env
+
+models/
+work/
+pytest-of-*/
+**/.env.local
+.env.*
